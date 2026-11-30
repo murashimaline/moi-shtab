@@ -18,7 +18,7 @@ let server,browser,passed=0;
 (async()=>{
  server=http.createServer((req,res)=>{
   const name=req.url==='/'?'index.html':req.url.slice(1);
-  if(!['index.html','storage.js'].includes(name))return res.writeHead(404).end();
+  if(!['index.html','storage.js','quantity-journal.js','quantity-ui.js'].includes(name))return res.writeHead(404).end();
   res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
   res.end(fs.readFileSync(path.join(root,name)));
  });

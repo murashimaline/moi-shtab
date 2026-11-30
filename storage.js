@@ -2,6 +2,8 @@
 (function(root){
 'use strict';
 const collections=['objects','tasks','works','goals','workers','attendance','payments','expenses','schedule','income','accountable','warehouse','warehouseMovements','timesheetImports'];
+const quantityJournal=typeof require==='function'?require('./quantity-journal.js'):root.ProrabkaQuantity;
+collections.push(...quantityJournal.names);
 const required=collections.slice(0,8);
 const referenceTargets=Object.freeze({objectId:'objects',workerId:'workers',itemId:'warehouse',paymentId:'payments'});
 // Typed references are an in-memory API only; version 3 keeps its existing fields.
@@ -189,16 +191,18 @@ function validate(data,{links=true}={}){
  const next=clone(data);
  if(next._revision!==undefined&&(!object(next._revision)||!Number.isSafeInteger(next._revision.number)||next._revision.number<0||typeof next._revision.token!=='string'))fail('_revision');
  for(const k of collections){
+  if(next[k]===undefined&&quantityJournal.names.includes(k))continue;
   if(next[k]===undefined&&!required.includes(k))next[k]=[];
   if(!Array.isArray(next[k]))fail(k);
   const ids=new Set();
   for(const [i,r] of next[k].entries()){
    const path=k+'['+i+']';
    if(!object(r)||!validId(r.id)||ids.has(r.id))fail(path+'.id');ids.add(r.id);
-   if(Object.hasOwn(r,'managerId')&&(k!=='objects'||r.managerId!==null&&!validId(r.managerId)))fail(path+'.managerId');
-   validateRecord(k,r,path,fail,links);
+   if(!quantityJournal.names.includes(k)&&Object.hasOwn(r,'managerId')&&(k!=='objects'||r.managerId!==null&&!validId(r.managerId)))fail(path+'.managerId');
+   if(!quantityJournal.names.includes(k))validateRecord(k,r,path,fail,links);
   }
  }
+ quantityJournal.validate(next);
  if(next.attendanceEditHistory!==undefined)validateAttendanceEditHistory(next.attendanceEditHistory,fail);
  if(next.advanceReports===undefined)next.advanceReports={};
  if(!object(next.advanceReports))fail('advanceReports');
@@ -208,7 +212,7 @@ function validate(data,{links=true}={}){
   if(record!==null&&(!object(record)||record.receipts!==undefined&&(!Array.isArray(record.receipts)||record.receipts.some(r=>!object(r)||typeof r.name!=='string'))))fail('financeHistory.'+field);
  }
  for(const [month,r] of Object.entries(next.advanceReports))if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!object(r)||typeof r.status!=='string')fail('advanceReports.'+month);
- if(links)for(const k of collections)for(const r of next[k]){
+ if(links)for(const k of collections.filter(k=>!quantityJournal.names.includes(k)))for(const r of next[k]||[]){
   if(k==='objects'&&r.managerId!=null&&!resolveReference(next,{collection:'workers',id:r.managerId})){
    fail('objects.managerId — объект «'+r.name+'», сотрудник '+r.managerId+' отсутствует');
   }
@@ -282,6 +286,7 @@ function create(storage,key,empty){
     // Every successful save must be restorable with the same strict validator.
     // Reject dangling references rather than cascading away historical records.
     const next=validate(candidate);
+    quantityJournal.protect(confirmed,next);
     checkRecordChanges(confirmed,next,recordChanges);
     preserveAttendanceEditHistory(confirmed,next,{importing,recordChanges,attendanceBatch});
     protectClosedReports(confirmed,next);
@@ -830,5 +835,5 @@ function diagnoseRaw(raw){
   }
  return done(complete);
 }
-const api={parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
+const api={quantityJournal,parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
 })(globalThis);
