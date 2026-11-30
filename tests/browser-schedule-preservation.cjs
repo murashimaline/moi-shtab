@@ -95,10 +95,10 @@ let server,browser,passed=0;
   const downloadPromise=page.waitForEvent('download');await page.evaluate(()=>document.getElementById('downloadRawRecovery').click());const file=await downloadPromise;const location=path.join(output,'unsafe-'+token.replace(/[^a-z0-9]/gi,'_')+'.json');await file.saveAs(location);assert.equal(fs.readFileSync(location,'utf8'),raw);
  },(()=>{const data=fixture();data.schedule[0].extension={n:'TOKEN'};data.schedule[0].substeps[0].extension={n:'TOKEN'};return data})());
 
- for(const raw of ['{"version":3,"notes":"1e-400','{"notes":"'+String.fromCharCode(92,34).repeat(1000),'true garbage'])await scenario('D03 damaged JSON restores verified copy '+raw.slice(0,30),async(page,dialogs,data)=>{
+ for(const raw of ['{"version":3,"notes":"1e-400','{"notes":"'+String.fromCharCode(92,34).repeat(1000),'true garbage'])await scenario('R03 damaged JSON retains raw and backup when preservation cannot be proved '+raw.slice(0,30),async(page,dialogs,data)=>{
   await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key,raw});await page.reload();const before=await snapshot(page);assert.equal(await page.evaluate(()=>persistence.status().numberBlocked),false);assert.equal(await page.locator('#downloadRawRecovery').isEnabled(),true);
   await page.evaluate(()=>save());assert.deepEqual(await snapshot(page),before);
-  await page.locator('#importFile').setInputFiles({name:'verified.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await page.waitForFunction(()=>!persistence.status().blocked);const after=await snapshot(page);assert.equal(after.backup,raw);assert.deepEqual(after.confirmed.schedule,data.schedule);assert.equal(JSON.parse(after.raw).version,3);
+  await page.locator('#importFile').setInputFiles({name:'verified.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});await page.waitForFunction(()=>document.getElementById('storageNotice').textContent.includes('Сохранность количественного журнала'));assert.deepEqual(await snapshot(page),before);assert.equal(await page.evaluate(()=>persistence.status().blocked),true);assert.match(dialogs.at(-1),/Сохранность количественного журнала/);
  });
  const stress=[];
  for(const size of [80000,200000,1048576])for(const kind of ['escaped-valid','escaped-broken','long-number','large-exponent','zero-run'])await scenario('D03 startup stress '+size+' '+kind,async page=>{

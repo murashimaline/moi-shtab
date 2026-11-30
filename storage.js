@@ -189,6 +189,7 @@ function validate(data,{links=true}={}){
  const fail=path=>{throw Error('Некорректные данные: '+path)};
  if(!object(data)||data.version!==3)fail('неподдерживаемая версия базы');
  const next=clone(data);
+ quantityJournal.validate(next);
  if(next._revision!==undefined&&(!object(next._revision)||!Number.isSafeInteger(next._revision.number)||next._revision.number<0||typeof next._revision.token!=='string'))fail('_revision');
  for(const k of collections){
   if(next[k]===undefined&&quantityJournal.names.includes(k))continue;
@@ -202,7 +203,6 @@ function validate(data,{links=true}={}){
    if(!quantityJournal.names.includes(k))validateRecord(k,r,path,fail,links);
   }
  }
- quantityJournal.validate(next);
  if(next.attendanceEditHistory!==undefined)validateAttendanceEditHistory(next.attendanceEditHistory,fail);
  if(next.advanceReports===undefined)next.advanceReports={};
  if(!object(next.advanceReports))fail('advanceReports');
@@ -286,6 +286,14 @@ function create(storage,key,empty){
     // Every successful save must be restorable with the same strict validator.
     // Reject dangling references rather than cascading away historical records.
     const next=validate(candidate);
+    if(importing&&raw!==null){
+     // A blocked load may have an empty confirmed snapshot. Protect the actual source,
+     // before either primary or before_import can be written. Unprovable sources fail closed.
+     let original;
+     try{original=parseJsonSafely(raw);quantityJournal.validate(original);}
+     catch(e){throw Error('Сохранность количественного журнала исходного JSON нельзя доказать. Импорт отклонён без записи; доступна непроверенная выгрузка исходного JSON. '+e.message);}
+     quantityJournal.protect(original,next);
+    }
     quantityJournal.protect(confirmed,next);
     checkRecordChanges(confirmed,next,recordChanges);
     preserveAttendanceEditHistory(confirmed,next,{importing,recordChanges,attendanceBatch});

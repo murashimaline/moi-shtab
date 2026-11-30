@@ -65,9 +65,9 @@ for(const token of ['9007199254740993','0.1234567890123456789','1e-400','1e400']
 });
 test('equivalent decimals and quoted numeric text remain writable',()=>{for(const token of ['0','0.1','1.0','1e2','9007199254740991','10e-1','-0','1e-300']){const data=blank();data.schedule=[schedule({extension:{n:'TOKEN',text:'1e400 9007199254740993 \" 1e-400'}})];const raw=JSON.stringify(data).replace('"TOKEN"',token);const p=storage.create({getItem:()=>raw,setItem:()=>{}},'db',blank);assert.equal(p.status().blocked,false,token);assert.equal(p.commit(p.initial()).ok,true,token);assert.ok(storage.parseJsonSafely(raw));}});
 
-for(const raw of ['{"version":3,"notes":"1e-400','{"notes":"\\\"1e400','{"n":1e400,','{"n":invalid}'])test('D03 syntax damage is recoverable without a numerical lock '+raw,()=>{
+for(const raw of ['{"version":3,"notes":"1e-400','{"notes":"\\\"1e400','{"n":1e400,','{"n":invalid}'])test('R03 syntax damage has no false numerical lock but restore fails closed '+raw,()=>{
  const disk=new Map([['db',raw],['db_before_import','previous']]),writes=[];const adapter={getItem:k=>disk.get(k)??null,setItem:(k,v)=>{writes.push(k);disk.set(k,v)}};const p=storage.create(adapter,'db',blank);
  assert.equal(p.status().blocked,true);assert.equal(p.status().numberBlocked,false);assert.equal(p.commit(blank()).ok,false);assert.deepEqual(writes,[]);
- assert.throws(()=>storage.parseJsonSafely(raw),SyntaxError);assert.equal(p.commit(blank(),{importing:true}).ok,true);assert.equal(disk.get('db_before_import'),raw);assert.equal(JSON.parse(disk.get('db')).version,3);
+ assert.throws(()=>storage.parseJsonSafely(raw),SyntaxError);const restored=p.commit(blank(),{importing:true});assert.equal(restored.ok,false);assert.match(restored.error,/Сохранность количественного журнала/);assert.deepEqual(writes,[]);assert.equal(disk.get('db'),raw);assert.equal(disk.get('db_before_import'),'previous');
 });
 test('D03 escaped numeric strings do not become numeric tokens',()=>{const raw=JSON.stringify({text:'1e-400 " 1e400 '+String.fromCharCode(92,34).repeat(10000),n:0.1});assert.equal(storage.parseJsonSafely(raw).n,0.1);});

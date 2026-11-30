@@ -25,7 +25,7 @@ function format({n,s}){
  let digits=n.toString().padStart(s+1,'0');
  return s?digits.slice(0,-s)+'.'+digits.slice(-s):digits;
 }
-const canonical=x=>format(decimal(x));
+const canonical=x=>{const result=format(decimal(x));demand(result.length<=4096,'Каноническая запись превышает предел 4096 символов.');return result;};
 function align(a,b){const s=Math.max(a.s,b.s);return [a.n*10n**BigInt(s-a.s),b.n*10n**BigInt(s-b.s),s];}
 function add(a,b){const [x,y,s]=align(decimal(a),decimal(b));return canonical(format({n:x+y,s}));}
 const compare=(a,b)=>{const [x,y]=align(decimal(a),decimal(b));return x<y?-1:x>y?1:0;};
@@ -35,7 +35,7 @@ function resolve(data,work){
  const parents=(data.schedule||[]).filter(x=>x.id===work.scheduleId&&x.objectId===work.objectId);
  demand(parents.length===1,'Этап удалён, перемещён или неоднозначен.');
  if(work.targetKind==='schedule'){demand(!(parents[0].substeps||[]).length&&!Object.hasOwn(work,'stageId'),'Факт родительского этапа со стадиями не допускается: выберите надёжную листовую стадию.');return;}
- demand(work.targetKind==='stage'&&typeof work.stageId==='string','Неизвестный тип цели.');
+ demand(work.targetKind==='stage'&&typeof work.stageId==='string'&&work.stageId.trim().length>0,'Стадия должна иметь непустой однозначный постоянный ID.');
  demand((parents[0].substeps||[]).filter(x=>Object.hasOwn(x,'id')&&x.id===work.stageId).length===1,'Стадия отсутствует или не имеет однозначного постоянного ID.');
 }
 function checkRow(kind,row){
@@ -44,11 +44,11 @@ function checkRow(kind,row){
  if(kind==='quantityWorks'){
   demand(typeof row.name==='string'&&row.name.trim()&&['independent','schedule','stage'].includes(row.targetKind),'Укажите работу и тип её связи.');
   demand(row.planQuantity===null||typeof row.planQuantity==='string','Некорректный рабочий план.');
-  if(row.planQuantity!==null)decimal(row.planQuantity);
+  if(row.planQuantity!==null)canonical(row.planQuantity);
   demand(typeof row.planUnit==='string'&&(row.planQuantity===null||row.planUnit.trim()),'Укажите единицу рабочего плана.');
  }else{
   demand(id(row.workId)&&typeof row.unit==='string'&&row.unit.trim(),'Укажите работу и единицу факта.');
-  decimal(row.quantity);decimal(row.fixedQuantity);
+  canonical(row.quantity);canonical(row.fixedQuantity);
   demand(typeof row.fixed==='boolean'&&compare(row.fixedQuantity,row.quantity)<=0,'Зафиксированная часть превышает введённый объём.');
   demand(row.state===(row.fixed?(compare(row.fixedQuantity,row.quantity)<0?'partial':'fixed'):'draft'),'Состояние факта не соответствует фиксации.');
   demand(row.fixed||compare(row.fixedQuantity,'0')===0,'Черновик не может содержать зафиксированный объём.');
@@ -56,6 +56,11 @@ function checkRow(kind,row){
  }
 }
 function validate(data){
+ const present=names.filter(name=>Object.hasOwn(data,name));
+ if(!present.length)return;
+ // No new marker/schema or guessed migration: unresolved pre-existing names block writes.
+ // A complete journal must prove its structure and history below; never fall back to opaque.
+ demand(present.length===names.length&&names.every(name=>Array.isArray(data[name]))&&data.quantityHistory.length>0,'Неоднозначный формат Ф01: возможна коллизия с прежними пользовательскими полями quantityWorks/quantityFacts/quantityHistory. Исходный JSON не изменён; требуется отдельное решение.');
  const works=data.quantityWorks||[],facts=data.quantityFacts||[],history=data.quantityHistory||[];
  for(const name of names){demand(data[name]===undefined||Array.isArray(data[name]),'Некорректная коллекция '+name);const ids=new Set();for(const row of data[name]||[]){demand(row&&id(row.id)&&!ids.has(row.id),'Повторный или неверный ID в '+name);ids.add(row.id);}}
  const bindings=new Set();
@@ -89,6 +94,7 @@ function protect(before,after){
  demand(next.length>=old.length&&old.every((e,i)=>equal(e,next[i])),'Прежняя количественная история должна сохраняться без изменений, в том числе при восстановлении.');
 }
 function command(data,request,allocate){
+ validate(data);
  const prior=(data.quantityHistory||[]).find(e=>e.operationId===request.operationId);
  if(prior){demand(equal(prior.request,request),'ID операции уже использован с другим содержимым.');return {value:data,alreadySaved:true};}
  demand(id(request.operationId)&&['quantityWorks','quantityFacts'].includes(request.collection),'Некорректная операция.');
