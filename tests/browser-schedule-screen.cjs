@@ -269,7 +269,11 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
 
  for(const failure of ['quota','conflict']){
   const {page,context}=await open(390),before=await snapshot(page),dialogs=[];page.removeAllListeners('dialog');page.on('dialog',dialog=>{dialogs.push(dialog.message());return dialog.accept()});
-  await row(page,'Одинаковое название').first().getByRole('button').click();await page.locator('#scheduleWorkEdit').click();await page.locator('#scheduleForm [name=notes]').fill('Черновик стадии не терять');
+  await row(page,'Одинаковое название').first().getByRole('button').click();await page.locator('#scheduleWorkEdit').click();
+  // The dialog close event returns focus asynchronously; wait before Playwright inserts text.
+  await page.waitForFunction(()=>!document.getElementById('scheduleWorkDialog').open&&document.activeElement===document.querySelector('#scheduleForm [name=title]'));
+  await page.locator('#scheduleForm [name=notes]').fill('Черновик стадии не терять');
+  assert.equal(await page.locator('#scheduleForm [name=notes]').inputValue(),'Черновик стадии не терять');
   if(failure==='quota')await page.evaluate(()=>{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='moiShtab_v03')throw Error('synthetic quota failure');return write.call(this,key,value)}});
   else await page.evaluate(()=>{const raw=JSON.parse(localStorage.getItem('moiShtab_v03'));raw.schedule[0].notes='Внешнее изменение';localStorage.setItem('moiShtab_v03',JSON.stringify(raw))});
   const expectedRaw=(await snapshot(page)).raw;await page.evaluate(()=>document.getElementById('scheduleForm').requestSubmit());assert.match(dialogs.at(-1),/Данные не сохранены/);const after=await snapshot(page);assert.equal(after.raw,expectedRaw);assert.equal(after.backup,before.backup);assert.deepEqual(after.confirmed,before.confirmed);assert.equal(after.memory,before.memory);assert.equal(await page.locator('#scheduleForm [name=notes]').inputValue(),'Черновик стадии не терять');assert.deepEqual(after.writes,failure==='quota'?[]:['moiShtab_v03']);await context.close();pass('stage card editor '+failure+' refuses without losing raw, extra fields, history, backup or draft');
