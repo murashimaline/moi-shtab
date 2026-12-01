@@ -6,8 +6,8 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const equal=(a,b)=>stable(a)===stable(b);
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]+$/.test(x);
-// Inspect the whole string without changing historical identity bytes.
-const reliableStageId=value=>typeof value==='string'&&/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/u.test(value);
+// CPU R05 formal criterion; not a promise about every font. Preserve original ID bytes.
+const reliableStageId=value=>typeof value==='string'&&/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}\p{M}\u2800\u3164\uffa0\u115f\u1160]/u.test(value);
 const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const demand=(condition,message)=>{if(!condition)throw Error(message);};
 function decimal(value){
