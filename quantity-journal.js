@@ -6,6 +6,8 @@ const copy=x=>JSON.parse(JSON.stringify(x));
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const equal=(a,b)=>stable(a)===stable(b);
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]+$/.test(x);
+// Inspect the whole string without changing historical identity bytes.
+const reliableStageId=value=>typeof value==='string'&&/[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/u.test(value);
 const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const demand=(condition,message)=>{if(!condition)throw Error(message);};
 function decimal(value){
@@ -35,7 +37,7 @@ function resolve(data,work){
  const parents=(data.schedule||[]).filter(x=>x.id===work.scheduleId&&x.objectId===work.objectId);
  demand(parents.length===1,'Этап удалён, перемещён или неоднозначен.');
  if(work.targetKind==='schedule'){demand(!(parents[0].substeps||[]).length&&!Object.hasOwn(work,'stageId'),'Факт родительского этапа со стадиями не допускается: выберите надёжную листовую стадию.');return;}
- demand(work.targetKind==='stage'&&typeof work.stageId==='string'&&work.stageId.trim().length>0,'Стадия должна иметь непустой однозначный постоянный ID.');
+ demand(work.targetKind==='stage'&&reliableStageId(work.stageId),'Стадия должна иметь непустой однозначный постоянный ID.');
  demand((parents[0].substeps||[]).filter(x=>Object.hasOwn(x,'id')&&x.id===work.stageId).length===1,'Стадия отсутствует или не имеет однозначного постоянного ID.');
 }
 function checkRow(kind,row){
@@ -122,6 +124,6 @@ function summary(data,workId){
   if(!reason){const [a,b]=align(decimal(totals.get(w.planUnit)),decimal(w.planQuantity));const n=a*100n;progress=n%b===0n?(n/b).toString()+'%':n.toString()+'/'+b.toString()+' % (точная доля)';}}
  return {totals:[...totals],progress,reason};
 }
-const api={names,resolve,equal,canonical,add,compare,validate,protect,command,summary};
+const api={reliableStageId,names,resolve,equal,canonical,add,compare,validate,protect,command,summary};
 if(typeof module!=='undefined')module.exports=api;else root.ProrabkaQuantity=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

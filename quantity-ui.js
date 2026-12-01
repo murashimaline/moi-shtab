@@ -61,7 +61,7 @@ function targets(objectId){
  const values=[['independent','Самостоятельный вид работ без графика']];
  for(const parent of db.schedule.filter(p=>p.objectId===objectId)){
   if(!parent.substeps?.length)values.push([JSON.stringify(['schedule',parent.id]),'Этап: '+parent.title+' · '+parent.id]);
-  for(const stage of parent.substeps||[]){const reliable=Object.hasOwn(stage,'id')&&typeof stage.id==='string'&&stage.id.trim().length>0&&parent.substeps.filter(s=>Object.hasOwn(s,'id')&&s.id===stage.id).length===1;
+  for(const stage of parent.substeps||[]){const reliable=Object.hasOwn(stage,'id')&&q.reliableStageId(stage.id)&&parent.substeps.filter(s=>Object.hasOwn(s,'id')&&s.id===stage.id).length===1;
    values.push([reliable?JSON.stringify(['stage',parent.id,stage.id]):'unavailable','Стадия: '+stage.title+' · '+parent.title+(reliable?' · '+stage.id:' · нет однозначного ID'),!reliable]);}
  }return values;
 }
