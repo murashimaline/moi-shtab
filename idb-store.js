@@ -11,6 +11,22 @@ function uniqueNames(data,policy){
  const seen=new Set();for(const object of data.objects||[]){const key=objectNameKey(object.name);demand(key,'Укажите название объекта.');demand(!seen.has(key),'Объект с таким названием уже существует: «'+object.name+'»');seen.add(key);}
 }
 function stringify(value){
+ const pending=[value],seen=new Set();
+ while(pending.length){
+  const item=pending.pop();
+  demand(item===null||['string','boolean','number','object'].includes(typeof item),'Кандидат должен содержать только значения JSON.');
+  if(typeof item==='number')demand(Number.isFinite(item),'Неконечное число не является значением JSON.');
+  if(item===null||typeof item!=='object'||seen.has(item))continue;seen.add(item);
+  const proto=Object.getPrototypeOf(item),array=Array.isArray(item);
+  demand(array?Array.isArray(proto)&&proto.constructor?.name==='Array':proto===null||Object.getPrototypeOf(proto)===null&&proto.constructor?.name==='Object','Date/Map/классы не являются исходными значениями JSON.');
+  demand(Object.getOwnPropertySymbols(item).length===0,'Символьные ключи нельзя сохранить в JSON.');
+  for(const [key,descriptor]of Object.entries(Object.getOwnPropertyDescriptors(item))){
+   if(array&&key==='length')continue;
+   demand(descriptor.enumerable&&Object.hasOwn(descriptor,'value'),'Скрытые поля и getters нельзя сохранить как исходный JSON.');
+   demand(!array||/^(0|[1-9]\d*)$/.test(key)&&Number(key)<item.length,'Дополнительные поля массива теряются в JSON.');
+   pending.push(descriptor.value);
+  }
+ }
  return JSON.stringify(value,(_,v)=>{demand(v!==undefined&&typeof v!=='function'&&typeof v!=='symbol'&&typeof v!=='bigint'&&(typeof v!=='number'||Number.isFinite(v)),'Кандидат должен содержать только значения JSON без потери точности.');return v;});
 }
 function validateRaw(raw,policy=defaultPolicy){
