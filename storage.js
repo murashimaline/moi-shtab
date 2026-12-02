@@ -2,6 +2,8 @@
 (function(root){
 'use strict';
 const collections=['objects','tasks','works','goals','workers','attendance','payments','expenses','schedule','income','accountable','warehouse','warehouseMovements','timesheetImports'];
+const quantityJournal=typeof require==='function'?require('./quantity-journal.js'):root.ProrabkaQuantity;
+collections.push(...quantityJournal.names);
 const required=collections.slice(0,8);
 const referenceTargets=Object.freeze({objectId:'objects',workerId:'workers',itemId:'warehouse',paymentId:'payments'});
 // Typed references are an in-memory API only; version 3 keeps its existing fields.
@@ -183,20 +185,29 @@ function validateRecord(k,r,path,fail,links){
  for(const s of r.substeps||[])if(typeof s.title!=='string'||!s.title.trim()||!validDate(s.start)||!validDate(s.end)||s.end<s.start||Object.entries(s).some(([key,v])=>(k!=='schedule'||['id','title','start','end','assignee','status','notes','objectId'].includes(key))&&typeof v!=='string'))fail(path+'.substeps');
  for(const row of r.review||[])if(!validDate(row.date)||['sheet','cell','workerName','reason'].some(key=>typeof row[key]!=='string')||!['string','number'].includes(typeof row.rawValue))fail(path+'.review');
 }
+// Comparison only: retain the user's original name in every stored record.
+const objectNameKey=value=>typeof value==='string'?value.normalize('NFC').replace(/[\p{White_Space}\uFEFF]+/gu,' ').trim().toLocaleLowerCase('ru').replace(/ё/g,'е').normalize('NFC'):'';
+function assertObjectNames(rows){
+ if(!Array.isArray(rows))throw Error('Некорректная коллекция объектов.');
+ const names=new Set();for(const row of rows){const name=objectNameKey(row?.name);if(!name)throw Error('Укажите непустое название объекта.');if(names.has(name))throw Error('Объект с таким названием уже существует: «'+row.name+'»');names.add(name);}
+}
 function validate(data,{links=true}={}){
  const fail=path=>{throw Error('Некорректные данные: '+path)};
  if(!object(data)||data.version!==3)fail('неподдерживаемая версия базы');
  const next=clone(data);
+ assertObjectNames(next.objects);
+ quantityJournal.validate(next);
  if(next._revision!==undefined&&(!object(next._revision)||!Number.isSafeInteger(next._revision.number)||next._revision.number<0||typeof next._revision.token!=='string'))fail('_revision');
  for(const k of collections){
+  if(next[k]===undefined&&quantityJournal.names.includes(k))continue;
   if(next[k]===undefined&&!required.includes(k))next[k]=[];
   if(!Array.isArray(next[k]))fail(k);
   const ids=new Set();
   for(const [i,r] of next[k].entries()){
    const path=k+'['+i+']';
    if(!object(r)||!validId(r.id)||ids.has(r.id))fail(path+'.id');ids.add(r.id);
-   if(Object.hasOwn(r,'managerId')&&(k!=='objects'||r.managerId!==null&&!validId(r.managerId)))fail(path+'.managerId');
-   validateRecord(k,r,path,fail,links);
+   if(!quantityJournal.names.includes(k)&&Object.hasOwn(r,'managerId')&&(k!=='objects'||r.managerId!==null&&!validId(r.managerId)))fail(path+'.managerId');
+   if(!quantityJournal.names.includes(k))validateRecord(k,r,path,fail,links);
   }
  }
  if(next.attendanceEditHistory!==undefined)validateAttendanceEditHistory(next.attendanceEditHistory,fail);
@@ -208,7 +219,7 @@ function validate(data,{links=true}={}){
   if(record!==null&&(!object(record)||record.receipts!==undefined&&(!Array.isArray(record.receipts)||record.receipts.some(r=>!object(r)||typeof r.name!=='string'))))fail('financeHistory.'+field);
  }
  for(const [month,r] of Object.entries(next.advanceReports))if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)||!object(r)||typeof r.status!=='string')fail('advanceReports.'+month);
- if(links)for(const k of collections)for(const r of next[k]){
+ if(links)for(const k of collections.filter(k=>!quantityJournal.names.includes(k)))for(const r of next[k]||[]){
   if(k==='objects'&&r.managerId!=null&&!resolveReference(next,{collection:'workers',id:r.managerId})){
    fail('objects.managerId — объект «'+r.name+'», сотрудник '+r.managerId+' отсутствует');
   }
@@ -282,6 +293,16 @@ function create(storage,key,empty){
     // Every successful save must be restorable with the same strict validator.
     // Reject dangling references rather than cascading away historical records.
     const next=validate(candidate);
+    if(importing&&raw!==null){
+     // A blocked load may have an empty confirmed snapshot. Protect the actual source,
+     // before either primary or before_import can be written. Unprovable sources fail closed.
+     let original;
+     try{original=parseJsonSafely(raw);quantityJournal.validate(original);}
+     catch(e){throw Error('Сохранность количественного журнала исходного JSON нельзя доказать. Импорт отклонён без записи; доступна непроверенная выгрузка исходного JSON. '+e.message);}
+     assertObjectNames(original.objects);
+     quantityJournal.protect(original,next);
+    }
+    quantityJournal.protect(confirmed,next);
     checkRecordChanges(confirmed,next,recordChanges);
     preserveAttendanceEditHistory(confirmed,next,{importing,recordChanges,attendanceBatch});
     protectClosedReports(confirmed,next);
@@ -830,5 +851,5 @@ function diagnoseRaw(raw){
   }
  return done(complete);
 }
-const api={parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
+const api={objectNameKey,assertObjectNames,quantityJournal,parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
 })(globalThis);

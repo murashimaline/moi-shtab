@@ -13,7 +13,9 @@ test('quota failure preserves disk and confirmed memory, retry and reload succee
 test('damaged, unsupported and malformed databases block writes and preserve exact bytes',()=>{
  for(const raw of ['{oops',JSON.stringify({...blank(),version:99}),JSON.stringify({...blank(),expenses:[null]})]){
   const disk=store(raw),p=create(disk,'db',blank);assert.equal(p.status().blocked,true);assert.equal(p.commit(blank()).ok,false);assert.equal(disk.getItem('db'),raw);
-  assert.equal(p.commit(blank(),{importing:true}).ok,true);assert.equal(disk.getItem('db_before_import'),raw);
+  // CPU R03: an unparseable source cannot prove quantitative history preservation.
+  if(raw==='{oops'){assert.equal(p.commit(blank(),{importing:true}).ok,false);assert.equal(disk.getItem('db'),raw);assert.equal(disk.getItem('db_before_import'),null);}
+  else {assert.equal(p.commit(blank(),{importing:true}).ok,true);assert.equal(disk.getItem('db_before_import'),raw);}
  }
 });
 test('invalid records, nested values, dates, duplicates and relationships cannot replace disk',()=>{

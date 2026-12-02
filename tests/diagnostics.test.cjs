@@ -321,7 +321,7 @@ test('B0-05/10 marks uncheckable quantity precision partial without a false inva
  }
 });
 test('B0-05/10 handles an unavailable exact engine and previously rounded legacy data',()=>{
- const fs=require('node:fs'),vm=require('node:vm'),context={module:{exports:{}},BigInt:undefined};
+ const fs=require('node:fs'),vm=require('node:vm'),context={module:{exports:{}},ProrabkaQuantity:require('../quantity-journal.js'),BigInt:undefined};
  vm.runInNewContext(fs.readFileSync(require.resolve('../storage.js'),'utf8'),context);
  const r=context.module.exports.diagnoseRaw(quantityRaw('1','шт.'));
  assert.ok(has(r,'warehouse_quantity_precision_limit'));
@@ -402,7 +402,7 @@ test('B0-05/12 marks skipped quantities partial while continuing to find availab
  }
 });
 test('B0-05/12 cannot assert duplicate quantities without BigInt',()=>{
- const fs=require('node:fs'),vm=require('node:vm'),context={module:{exports:{}},BigInt:undefined};
+ const fs=require('node:fs'),vm=require('node:vm'),context={module:{exports:{}},ProrabkaQuantity:require('../quantity-journal.js'),BigInt:undefined};
  vm.runInNewContext(fs.readFileSync(require.resolve('../storage.js'),'utf8'),context);
  const raw=duplicateRaw(['1','1.0']),r=context.module.exports.diagnoseRaw(raw);
  assert.equal(count(r,'possible_duplicate_warehouse_movement'),0);

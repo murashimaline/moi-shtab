@@ -60,7 +60,7 @@ test('DI01 new equal financial events are recorded individually, while no-op sav
   constructor(...args){super(...(args.length?args:[timestamp]));}
   static now(){return Date.parse(timestamp);}
  }
- const context=vm.createContext({module:{exports:{}},Date:FixedDate});
+ const context=vm.createContext({module:{exports:{}},ProrabkaQuantity:require('../quantity-journal.js'),Date:FixedDate});
  vm.runInContext(fs.readFileSync(require.resolve('../storage.js'),'utf8'),context);
  const {disk}=harness(),store=context.module.exports.create(disk,'db',empty);
  const row={id:'income',date:'2026-05-01',amount:100};
