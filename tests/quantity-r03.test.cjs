@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const storage=require('../storage.js'),q=storage.quantityJournal;
-const blank=()=>({version:3,objects:[{id:'a',name:'Same'},{id:'b',name:'Same'}],tasks:[],works:[],goals:[],workers:[],attendance:[],payments:[],expenses:[],schedule:[{id:'p',objectId:'a',title:'Stage',start:'2026-11-01',end:'2026-12-01',substeps:[{id:'stable:α/1',title:'Leaf',start:'2026-11-01',end:'2026-12-01'}]}]});
+const blank=()=>({version:3,objects:[{id:'a',name:'Same'},{id:'b',name:'Same B'}],tasks:[],works:[],goals:[],workers:[],attendance:[],payments:[],expenses:[],schedule:[{id:'p',objectId:'a',title:'Stage',start:'2026-11-01',end:'2026-12-01',substeps:[{id:'stable:α/1',title:'Leaf',start:'2026-11-01',end:'2026-12-01'}]}]});
 const work=extra=>({objectId:'a',name:'Work',targetKind:'independent',planQuantity:null,planUnit:'',notes:'',...extra});
 function journal(){let n=0,data=blank();for(const [collection,id,values] of [['quantityWorks','w',work()],['quantityFacts','f',{objectId:'a',workId:'w',quantity:'1',unit:'кг',precision:'day',from:'2026-11-01',to:'2026-11-01',fixed:true,fixedQuantity:'1',notes:''}]])data=q.command(data,{collection,id,operationId:'op_'+(++n),before:null,values},()=> 'h_'+(++n)).value;return data;}
 function disk(source){let writes=[];const values=new Map([['db',source],['db_before_import','original backup']]);const store=storage.createDataStore({getItem:k=>values.get(k)??null,setItem:(k,v)=>{writes.push(k);values.set(k,v)}},'db',blank);return {store,values,writes};}

@@ -185,10 +185,17 @@ function validateRecord(k,r,path,fail,links){
  for(const s of r.substeps||[])if(typeof s.title!=='string'||!s.title.trim()||!validDate(s.start)||!validDate(s.end)||s.end<s.start||Object.entries(s).some(([key,v])=>(k!=='schedule'||['id','title','start','end','assignee','status','notes','objectId'].includes(key))&&typeof v!=='string'))fail(path+'.substeps');
  for(const row of r.review||[])if(!validDate(row.date)||['sheet','cell','workerName','reason'].some(key=>typeof row[key]!=='string')||!['string','number'].includes(typeof row.rawValue))fail(path+'.review');
 }
+// Comparison only: retain the user's original name in every stored record.
+const objectNameKey=value=>typeof value==='string'?value.normalize('NFC').replace(/[\p{White_Space}\uFEFF]+/gu,' ').trim().toLocaleLowerCase('ru').replace(/ё/g,'е'):'';
+function assertObjectNames(rows){
+ if(!Array.isArray(rows))throw Error('Некорректная коллекция объектов.');
+ const names=new Set();for(const row of rows){const name=objectNameKey(row?.name);if(!name)throw Error('Укажите непустое название объекта.');if(names.has(name))throw Error('Объект с таким названием уже существует: «'+row.name+'»');names.add(name);}
+}
 function validate(data,{links=true}={}){
  const fail=path=>{throw Error('Некорректные данные: '+path)};
  if(!object(data)||data.version!==3)fail('неподдерживаемая версия базы');
  const next=clone(data);
+ assertObjectNames(next.objects);
  quantityJournal.validate(next);
  if(next._revision!==undefined&&(!object(next._revision)||!Number.isSafeInteger(next._revision.number)||next._revision.number<0||typeof next._revision.token!=='string'))fail('_revision');
  for(const k of collections){
@@ -292,6 +299,7 @@ function create(storage,key,empty){
      let original;
      try{original=parseJsonSafely(raw);quantityJournal.validate(original);}
      catch(e){throw Error('Сохранность количественного журнала исходного JSON нельзя доказать. Импорт отклонён без записи; доступна непроверенная выгрузка исходного JSON. '+e.message);}
+     assertObjectNames(original.objects);
      quantityJournal.protect(original,next);
     }
     quantityJournal.protect(confirmed,next);
@@ -843,5 +851,5 @@ function diagnoseRaw(raw){
   }
  return done(complete);
 }
-const api={quantityJournal,parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
+const api={objectNameKey,assertObjectNames,quantityJournal,parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
 })(globalThis);

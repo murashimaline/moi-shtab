@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const storage=require('../storage.js'),q=storage.quantityJournal;
-const blank=()=>({version:3,objects:[{id:'a',name:'Same'},{id:'b',name:'Same'}],tasks:[],works:[],goals:[],workers:[],attendance:[],payments:[],expenses:[],schedule:[]});
+const blank=()=>({version:3,objects:[{id:'a',name:'Same'},{id:'b',name:'Same B'}],tasks:[],works:[],goals:[],workers:[],attendance:[],payments:[],expenses:[],schedule:[]});
 const work=(extra={})=>({objectId:'a',name:'Работа',targetKind:'independent',planQuantity:null,planUnit:'',notes:'',...extra});
 const fact=(extra={})=>({objectId:'a',workId:'w',quantity:'0.3',unit:'кг',precision:'day',from:'2026-11-27',to:'2026-11-27',fixed:false,fixedQuantity:'0',notes:'',...extra});
 function harness(data=blank()){
@@ -20,7 +20,7 @@ for(const bad of ['-1','NaN','Infinity','1e999999',1,null,'1.2.3',''])test('F01 
 test('F01 exact large sums refuse complexity overflow',()=>assert.throws(()=>q.add('9'.repeat(4096),'1'),/предел/));
 test('F01 unavailable BigInt refuses rather than replacing quantity with zero',()=>{const c=vm.createContext({BigInt:undefined});vm.runInContext(fs.readFileSync(require.resolve('../quantity-journal.js'),'utf8'),c);assert.throws(()=>c.ProrabkaQuantity.canonical('0.1'),/недоступна/);});
 test('F01 old JSON loads without creating quantitative collections or records',()=>{const h=harness(),before=h.disk.get('db');assert.equal(Object.hasOwn(h.store.readSnapshot(),'quantityFacts'),false);assert.equal(h.disk.get('db'),before);assert.equal(h.writes,0);});
-test('F01 standalone work has no dates, same names in objects keep independent identities',()=>{const h=harness();assert.equal(h.apply('quantityWorks','w',work()).ok,true);assert.equal(h.apply('quantityWorks','w2',work({objectId:'b'})).ok,true);assert.equal(h.store.readSnapshot().quantityWorks.length,2);assert.equal(Object.hasOwn(h.store.readSnapshot().quantityWorks[0],'from'),false);});
+test('F01 standalone work has no dates, same work names in distinct objects keep independent identities',()=>{const h=harness();assert.equal(h.apply('quantityWorks','w',work()).ok,true);assert.equal(h.apply('quantityWorks','w2',work({objectId:'b'})).ok,true);assert.equal(h.store.readSnapshot().quantityWorks.length,2);assert.equal(Object.hasOwn(h.store.readSnapshot().quantityWorks[0],'from'),false);});
 test('F01 draft, partial fixation and correction count one event and retain history',()=>{
  const h=harness();h.apply('quantityWorks','w',work({planQuantity:'10',planUnit:'кг'}));h.apply('quantityFacts','f',fact({quantity:'10'}));assert.equal(q.summary(h.store.readSnapshot(),'w').progress,'Нет данных');
  assert.equal(h.apply('quantityFacts','f',{fixed:true,fixedQuantity:'4'}).ok,true);assert.equal(q.summary(h.store.readSnapshot(),'w').progress,'40%');

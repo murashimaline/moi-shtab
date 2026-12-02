@@ -1279,6 +1279,7 @@ function submitCollection(formId,collection){
   let record=formData(event.currentTarget);
   if(formId==='taskForm'&&activeObjectId)record.objectId=activeObjectId;
   try{
+   if(collection==='objects'){document.getElementById('objectNameMessage')?.remove();ProrabkaStorage.assertObjectNames([...db.objects.filter(row=>row.id!==record.id),record]);}
    const {target,old}=prepareFormRecord(formId,collection,record);
    if(collection==='objects'){
     const {managerChoice}=record;
@@ -1297,7 +1298,7 @@ function submitCollection(formId,collection){
    }
    if(collection==='attendance')record=prepareManualAttendance(record);
    if(saveRecord(collection,record,target))resetForm(formId);
-  }catch(error){alert(error.message)}
+  }catch(error){if(collection==='objects'){let message=document.getElementById('objectNameMessage');if(!message){message=document.createElement('p');message.id='objectNameMessage';message.setAttribute('role','alert');document.getElementById(formId).append(message);}message.textContent=error.message;}alert(error.message)}
  });
 }
 
@@ -2306,6 +2307,9 @@ function prepareTimesheetImport(p){
  if(existingImport&&JSON.stringify(existingImport.review.map(reviewFields))!==JSON.stringify(review)){
   fail('Строки для уточнения в файле отличаются от сохранённых. Сверьте файл с прежним переносом. Данные не изменены.');
  }
+ const exactObjectNames=new Set(next.objects.map(o=>o.name));
+ const incomingObjectNames=[...new Set(p.entries.map(e=>e.objectName).filter(Boolean))].filter(name=>!exactObjectNames.has(name));
+ ProrabkaStorage.assertObjectNames([...next.objects,...incomingObjectNames.map(name=>({name}))]);
  const allocateWorkerId=ProrabkaStorage.createIdAllocator(next.workers);
  const allocateObjectId=ProrabkaStorage.createIdAllocator(next.objects);
  const allocateAttendanceId=ProrabkaStorage.createIdAllocator(next.attendance);
@@ -2317,13 +2321,14 @@ function prepareTimesheetImport(p){
  const attKeys=new Map(),payKeys=new Map();
  for(const a of next.attendance)if(a.importSourceKey){if(attKeys.has(a.importSourceKey))fail('В приложении повторяются ранее импортированные смены.');attKeys.set(a.importSourceKey,a)}
  for(const a of next.payments)if(a.importSourceKey){if(payKeys.has(a.importSourceKey))fail('В приложении повторяются ранее импортированные выплаты.');payKeys.set(a.importSourceKey,a)}
- const objects=new Map();for(const o of next.objects)if(!objects.has(timesheetNorm(o.name)))objects.set(timesheetNorm(o.name),o);
+ ProrabkaStorage.assertObjectNames(next.objects);
+ const objects=new Map(next.objects.map(o=>[ProrabkaStorage.objectNameKey(o.name),o]));
  const entrySig=e=>JSON.stringify([timesheetNorm(e.workerName),e.date,e.objectName,e.shiftType,e.shifts,e.rate,e.paid,e.fine,e.sheet,e.cell]);
  for(const e of p.entries){
   const old=attKeys.get(e.sourceKey),signature=entrySig(e),worker=workers.get(timesheetNorm(e.workerName));
   if(old){if(old.importFingerprint!==signature)fail('Источник смены '+e.sheet+'!'+e.cell+' изменился после предыдущего переноса. Нужна сверка.');stats.entriesSkipped++;continue}
   if(next.attendance.some(a=>!a.importSourceKey&&a.workerId===worker.id&&a.date===e.date))fail('Уже есть ручная запись табеля: '+worker.name+', '+e.date+'. Сверьте её перед переносом, чтобы не задвоить смены.');
-  let objectId='';if(e.objectName){const n=timesheetNorm(e.objectName);let o=objects.get(n);if(!o){o={id:allocateObjectId(),name:e.objectName,address:'',manager:'',notes:'Объект из табеля'};next.objects.push(o);objects.set(n,o)}objectId=o.id}
+  let objectId='';if(e.objectName){const n=ProrabkaStorage.objectNameKey(e.objectName);let o=objects.get(n);if(o&&o.name!==e.objectName)fail('Объект с таким названием уже существует: «'+o.name+'». Название источника отличается; автоматическое сопоставление запрещено.');if(!o){o={id:allocateObjectId(),name:e.objectName,address:'',manager:'',notes:'Объект из табеля'};next.objects.push(o);objects.set(n,o)}objectId=o.id}
   next.attendance.push({id:allocateAttendanceId(),date:e.date,workerId:worker.id,objectId,status:e.shifts===0.5?'Половина смены':'Смена',hours:'',shifts:e.shifts,fine:e.fine,deduction:0,adjustmentReason:e.fine?'Красная отметка в исходном табеле':'',notes:e.sheet+'!'+e.cell+' · исходная отметка: '+String(e.rawValue),shiftType:e.shiftType,ratePerShift:e.rate,sourcePaid:e.paid,importSourceKey:e.sourceKey,importFingerprint:signature});stats.entriesAdded++;
  }
  for(const pmt of p.payments){
