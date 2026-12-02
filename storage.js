@@ -186,7 +186,7 @@ function validateRecord(k,r,path,fail,links){
  for(const row of r.review||[])if(!validDate(row.date)||['sheet','cell','workerName','reason'].some(key=>typeof row[key]!=='string')||!['string','number'].includes(typeof row.rawValue))fail(path+'.review');
 }
 // Comparison only: retain the user's original name in every stored record.
-const objectNameKey=value=>typeof value==='string'?value.normalize('NFC').replace(/[\p{White_Space}\uFEFF]+/gu,' ').trim().toLocaleLowerCase('ru').replace(/ё/g,'е'):'';
+const objectNameKey=value=>typeof value==='string'?value.normalize('NFC').replace(/[\p{White_Space}\uFEFF]+/gu,' ').trim().toLocaleLowerCase('ru').replace(/ё/g,'е').normalize('NFC'):'';
 function assertObjectNames(rows){
  if(!Array.isArray(rows))throw Error('Некорректная коллекция объектов.');
  const names=new Set();for(const row of rows){const name=objectNameKey(row?.name);if(!name)throw Error('Укажите непустое название объекта.');if(names.has(name))throw Error('Объект с таким названием уже существует: «'+row.name+'»');names.add(name);}
