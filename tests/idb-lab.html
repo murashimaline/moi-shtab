@@ -1,0 +1,13 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S1 — изолированный стенд IndexedDB</title>
+<style>body{font:16px system-ui;max-width:1000px;margin:24px auto;padding:16px;color:#18324c;background:#eef5fa}textarea{width:100%;height:220px}button{padding:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:16px;border:1px solid #aac}</style>
+<h1>S1: тестовый DataStore</h1><p>Только синтетическая база. Рабочее приложение и пользовательский localStorage не подключены.</p>
+<p id="status" role="status">Не инициализирован</p><label>Кандидат формы (не подтверждённая база)<textarea id="candidate"></textarea></label><button id="save">Сохранить тестовую операцию</button><pre id="events"></pre>
+<script src="/storage.js"></script><script src="/idb-store.js"></script>
+<script>
+window.log=value=>{document.getElementById('events').textContent+=JSON.stringify({at:new Date().toISOString(),...value})+'\n'};
+window.setup=async options=>{const opened=await ProrabkaIdbS1.open(options);if(!opened.ok)throw Error(opened.error);window.store=opened.store;window.databaseName=options.databaseName;log({type:'opened',revision:store.confirmed().expectedRevision});return store.confirmed()};
+window.plan=id=>{const current=store.confirmed();window.expected=current.expectedRevision;window.operationId='operation-'+id;window.changes=[{collection:'income',id,mode:'create'}];const data=current.value;data.income=data.income||[];data.income.push({id,objectId:'site',date:'2026-01-01',amount:100,paymentSource:'accountable',notes:id});document.getElementById('candidate').value=JSON.stringify(data);return data};
+window.savePlan=async extra=>{const before=document.getElementById('candidate').value;log({type:'start',operationId,expected});const result=await store.commit(expected,JSON.parse(before),changes,{operationId,...extra});window.lastResult=result;document.getElementById('status').textContent=result.ok?(result.committed?'Сохранено после transaction.complete':'Операция уже была сохранена'):result.status+': '+result.error;log({type:'result',status:result.status,committed:result.committed,revision:result.expectedRevision,confirmed:store.confirmed().expectedRevision});return result};
+document.getElementById('save').onclick=()=>savePlan({});
+</script></html>

@@ -1,0 +1,184 @@
+{
+  "sources": [
+    {
+      "file": "index.html",
+      "sha": "e45f768daf6f7db319339fed4138f4c7aa95fc8f",
+      "sha256": "bf976dd13b85d6a3f5acd3c84914be7e92aca1d5b577b4d18f4b2d1a005902f6"
+    },
+    {
+      "file": "quantity-ui.js",
+      "sha": "0e27feb9cf752e05bd837dd1f145b68d7b99dd85",
+      "sha256": "344570b8a941f52c8f5b7eb80439c090c9241fe4f6568015f7e97510b7f39b5f"
+    }
+  ],
+  "inventory": [
+    {
+      "file": "index.html",
+      "line": 774,
+      "column": 7,
+      "call": "save",
+      "code": "if(!save()){db=before;renderAll();document.getElementById('advanceStatusMessage').textContent='Статус не сохранён.'}else document.getElementById('advanceStatusMessage').textContent=status==='approved'?'Отчёт закрыт.':'Статус сохранён.';"
+    },
+    {
+      "file": "index.html",
+      "line": 792,
+      "column": 8,
+      "call": "saveRecord",
+      "code": "if(!saveRecord('expenses',record,target)){"
+    },
+    {
+      "file": "index.html",
+      "line": 824,
+      "column": 15,
+      "call": "persistence.commit",
+      "code": "const result=persistence.commit(db,options);db=result.value;"
+    },
+    {
+      "file": "index.html",
+      "line": 863,
+      "column": 9,
+      "call": "save",
+      "code": "return save({recordChanges});"
+    },
+    {
+      "file": "index.html",
+      "line": 866,
+      "column": 20,
+      "call": "saveNewRecords",
+      "code": "if(!target)return saveNewRecords(collection,[record]);"
+    },
+    {
+      "file": "index.html",
+      "line": 871,
+      "column": 9,
+      "call": "save",
+      "code": "return save({recordChanges});"
+    },
+    {
+      "file": "index.html",
+      "line": 880,
+      "column": 97,
+      "call": "save",
+      "code": "if(confirm('Удалить эту запись?')){db={...db,[collection]:db[collection].filter(x=>x.id!==id)};save()}"
+    },
+    {
+      "file": "index.html",
+      "line": 1298,
+      "column": 7,
+      "call": "saveRecord",
+      "code": "if(saveRecord(collection,record,target))resetForm(formId);"
+    },
+    {
+      "file": "index.html",
+      "line": 1313,
+      "column": 6,
+      "call": "saveRecord",
+      "code": "if(saveRecord('works',x,target))resetForm('workForm');"
+    },
+    {
+      "file": "index.html",
+      "line": 1340,
+      "column": 6,
+      "call": "saveRecord",
+      "code": "if(saveRecord('schedule',saved,target))resetForm('scheduleForm');"
+    },
+    {
+      "file": "index.html",
+      "line": 1353,
+      "column": 6,
+      "call": "saveRecord",
+      "code": "if(saveRecord('accountable',{...old,...values},target))resetForm('accountableForm');"
+    },
+    {
+      "file": "index.html",
+      "line": 1367,
+      "column": 6,
+      "call": "saveRecord",
+      "code": "if(saveRecord('payments',record,target))resetForm('paymentForm');"
+    },
+    {
+      "file": "index.html",
+      "line": 1386,
+      "column": 6,
+      "call": "saveRecord",
+      "code": "if(saveRecord('attendance',next,target)){"
+    },
+    {
+      "file": "index.html",
+      "line": 1400,
+      "column": 6,
+      "call": "saveNewRecords",
+      "code": "if(saveNewRecords('payments',next)){for(const payment of next)weeklyPaymentDrafts.delete(payment.weeklyWeekStart+'|'+payment.workerId);status.textContent='Сохранено выплат: '+next.length+'. Сумма: '+money(wageSum(next.map(x=>x.amount)))+'. Дата: '+next[0].date}else status.textContent='Выплата не сохранена. Суммы оставлены для повторной попытки.';"
+    },
+    {
+      "file": "index.html",
+      "line": 1966,
+      "column": 6,
+      "call": "save",
+      "code": "if(save({importing:true}))document.getElementById('backupStatus').textContent='Данные импортированы. Предыдущая копия: '+KEY+'_before_import.';"
+    },
+    {
+      "file": "index.html",
+      "line": 2018,
+      "column": 483,
+      "call": "save",
+      "code": "function removeWarehouseMove(id){const op=db.warehouseMovements.find(x=>x.id===id),it=db.warehouse.find(x=>x.id===op?.itemId);if(!op||!it)return;const newQty=warehouseQty(it)-(['return','restock'].includes(op.kind)?Number(op.qty):-Number(op.qty));if(newQty<0){alert('Нельзя отменить: это сделает остаток отрицательным. Сначала отмените последующие выдачи или списания.');return;}if(confirm('Отменить эту операцию?')){db.warehouseMovements=db.warehouseMovements.filter(x=>x.id!==id);save()}}"
+    },
+    {
+      "file": "index.html",
+      "line": 2027,
+      "column": 6,
+      "call": "saveRecord",
+      "code": "if(saveRecord('warehouse',record,target))resetForm('warehouseItemForm');"
+    },
+    {
+      "file": "index.html",
+      "line": 2034,
+      "column": 6,
+      "call": "saveNewRecords",
+      "code": "if(saveNewRecords('warehouseMovements',[x])){form.reset();form.elements.date.value=today()}"
+    },
+    {
+      "file": "index.html",
+      "line": 2069,
+      "column": 7,
+      "call": "saveNewRecords",
+      "code": "if(!saveNewRecords('workers',added)){renderAll();status.textContent='Сотрудники не добавлены: не удалось сохранить данные.';return;}"
+    },
+    {
+      "file": "index.html",
+      "line": 2229,
+      "column": 15,
+      "call": "persistence.commit",
+      "code": "const saved=persistence.commit(candidate,{recordChanges});"
+    },
+    {
+      "file": "index.html",
+      "line": 2352,
+      "column": 6,
+      "call": "save",
+      "code": "if(!save({recordChanges})){renderAll();throw Error('Перенос не удалось сохранить. Прежние данные сохранены; освободите место и повторите.');}"
+    },
+    {
+      "file": "index.html",
+      "line": 2369,
+      "column": 17,
+      "call": "commitTimesheetImport",
+      "code": "try{const plan=commitTimesheetImport(pendingTimesheet);tsDetails.innerHTML=timesheetPlanHTML(plan,true);tsStatus.textContent='Перенос завершён. Добавлено записей смен: '+plan.stats.entriesAdded+', выплат: '+plan.stats.paymentsAdded+'. Повторный перенос этого файла не создаст дублей.';pendingTimesheet=null;renderTimesheetReview()}"
+    },
+    {
+      "file": "index.html",
+      "line": 2737,
+      "column": 16,
+      "call": "persistence.commit",
+      "code": "const result=persistence.commit(batch.next,{recordChanges,attendanceBatch:true});"
+    },
+    {
+      "file": "quantity-ui.js",
+      "line": 125,
+      "column": 48,
+      "call": "save",
+      "code": "if(!result.alreadySaved){db=result.value;if(!save({recordChanges:[{collection,id:m.id,mode:state.before?'edit':'create',...(state.before?{previous:JSON.stringify(state.before)}:{})}]}))return;}"
+    }
+  ]
+}
