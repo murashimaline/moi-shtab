@@ -1,3 +1,4 @@
+const {importJson}=require('./recovery-browser-fixture.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const assert=require('node:assert/strict');
@@ -22,7 +23,7 @@ let server,browser,passed=0;
 (async()=>{
  server=http.createServer((req,res)=>{
   const name=req.url==='/'?'index.html':req.url.slice(1);
-  if(!['index.html','storage.js'].includes(name))return res.writeHead(404).end();
+  if(!['index.html','storage.js','recovery.js'].includes(name))return res.writeHead(404).end();
   res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
   res.end(fs.readFileSync(path.join(root,name)));
  });
@@ -54,8 +55,8 @@ let server,browser,passed=0;
   assert.match(await page.locator('#timesheetImportStatus').textContent(),/Перенос завершён/);
  }
  async function restore(candidate){
-  await page.locator('#importFile').setInputFiles(file(candidate));
-  await page.waitForFunction(()=>document.getElementById('importFile').value==='');
+  await importJson(page,file(candidate));
+
  }
  await check('unrelated form save preserves both identical events',async()=>{
   await page.evaluate(()=>{
@@ -87,14 +88,14 @@ let server,browser,passed=0;
   candidate.financeHistory.push(event);
   await restore(candidate);
   const after=await snapshot();
-  assert.equal(after.backup,before.raw);
+  assert.equal(after.backup,'prior backup');assert.equal(await page.evaluate(()=>persistence.readRecovery(persistence.listRecovery()[0].key)),before.raw);
   assert.equal(after.confirmed.financeHistory.length,4);
   assert.deepEqual(after.confirmed.financeHistory.slice(0,3),before.confirmed.financeHistory);
   assert.deepEqual(after.confirmed.financeHistory[3],event);
   await restore(candidate);
   const again=await snapshot();
   assert.deepEqual(again.confirmed.financeHistory,after.confirmed.financeHistory);
-  assert.equal(again.backup,after.raw);
+  assert.equal(again.backup,'prior backup');
   assert.deepEqual(again.confirmed.payments,before.confirmed.payments);
   assert.deepEqual(again.confirmed.advanceReports,before.confirmed.advanceReports);
  });

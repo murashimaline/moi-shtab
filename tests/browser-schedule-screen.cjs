@@ -31,7 +31,7 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
  fs.mkdirSync(out,{recursive:true});
  server=http.createServer((request,response)=>{
   const file=request.url==='/'?'index.html':request.url.slice(1);
-  if(!['index.html','storage.js'].includes(file))return response.writeHead(404).end();
+  if(!['index.html','storage.js','recovery.js'].includes(file))return response.writeHead(404).end();
   response.setHeader('Content-Type',file.endsWith('.js')?'text/javascript;charset=utf-8':'text/html;charset=utf-8');
   response.end(fs.readFileSync(path.join(root,file)));
  });

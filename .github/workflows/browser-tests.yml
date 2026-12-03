@@ -6,8 +6,15 @@ permissions:
   contents: read
 jobs:
   browser:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            channel: chromium
+          - os: windows-latest
+            channel: msedge
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,49 +24,53 @@ jobs:
           node-version: '24'
       - run: npm install --no-save --package-lock=false playwright@1.62.1
       - run: npx playwright install --with-deps chromium
+        if: runner.os == 'Linux'
       - run: node tests/browser-record-ids.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-object-manager.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-payroll.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-timesheet-batch.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-finance.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-stage3a.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-diagnostics.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-safe-export.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-finance-history.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-schedule-screen.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-schedule-exports.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-schedule-preservation.cjs
         env:
-          BROWSER_CHANNEL: chromium
+          BROWSER_CHANNEL: ${{ matrix.channel }}
+      - run: node tests/browser-recovery.cjs
+        env:
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/schedule-json-stress.cjs
       - run: python tests/check-schedule-exports.py
       - run: python tests/check-finance-exports.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: synthetic-browser-results
+          name: synthetic-browser-results-${{ matrix.channel }}
           path: .browser-results/
           include-hidden-files: true
           if-no-files-found: error
