@@ -1,9 +1,10 @@
+const {importJson}=require('./recovery-browser-fixture.cjs');
 // Isolated synthetic browser profile; no production requests or user storage.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 let browser,server;
 (async()=>{
- server=http.createServer((req,res)=>{const file=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js'].includes(file))return res.writeHead(404).end();res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':'text/html');res.end(fs.readFileSync(path.join(__dirname,'..',file)))});
+ server=http.createServer((req,res)=>{const file=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js','recovery.js'].includes(file))return res.writeHead(404).end();res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':'text/html');res.end(fs.readFileSync(path.join(__dirname,'..',file)))});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',executablePath:process.env.BROWSER_EXECUTABLE_PATH||undefined,headless:true});const ctx=await browser.newContext({acceptDownloads:true});await ctx.route('**/*',r=>r.request().url().startsWith(origin)?r.continue():r.abort());const p=await ctx.newPage(),errors=[],dialogs=[];p.on('pageerror',e=>errors.push(e.message));p.on('dialog',async d=>{dialogs.push(d.message());await d.accept()});await p.goto(origin);
  await p.evaluate(()=>{db={...blank(),objects:[{id:'o',name:'A'},{id:'o2',name:'A'}],workers:[{id:'w',name:'TEST worker',rate:6000}],attendance:[{id:'a',workerId:'w',objectId:'o2',date:'2026-01-10',shifts:1,ratePerShift:6000}],works:[{id:'work',date:'2026-01-10',objectId:'o2',title:'TEST',workersCount:'',workerIds:['w']}],income:[{id:'inc1',date:'2026-01-10',objectId:'o',amount:100},{id:'inc2',date:'2026-01-10',objectId:'o2',amount:200}]};if(!save())throw Error('fixture rejected')});
@@ -15,15 +16,15 @@ let browser,server;
  // B0-03: use real import/download handlers and an isolated confirmed dataset.
  const beforeImport=await p.evaluate(()=>localStorage.getItem(KEY));
  const imported=await p.evaluate(()=>{const next=persistence.readSnapshot();next.objects[0].name='B0-03 import';return next});
- await p.locator('#importFile').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
+ await importJson(p,{name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(imported))});
  await p.waitForFunction(()=>db.objects[0].name==='B0-03 import');
- assert.equal(await p.evaluate(()=>persistence.readPreviousBackup()),beforeImport);
+ assert.equal(await p.evaluate(()=>persistence.readPreviousBackup()),null);assert.equal(await p.evaluate(()=>persistence.readRecovery(persistence.listRecovery()[0].key)),beforeImport);
  assert.equal(await p.evaluate(()=>persistence.capabilities().crossTabCompareAndSwap),false);
- const copyDownload=p.waitForEvent('download');await p.evaluate(()=>previousBackupButton.click());
+ const copyDownload=p.waitForEvent('download');await p.evaluate(()=>document.querySelector('#recoveryList button').click());
  assert.equal(fs.readFileSync(await(await copyDownload).path(),'utf8'),beforeImport);
  const savedAfterImport=await p.evaluate(()=>localStorage.getItem(KEY));
- await p.locator('#importFile').setInputFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{broken')});
- await p.waitForFunction(()=>document.getElementById('importFile').value==='');
+ await importJson(p,{name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{broken')});
+
  assert.equal(await p.evaluate(()=>localStorage.getItem(KEY)),savedAfterImport);
  await p.reload();assert.equal(await p.evaluate(()=>db.objects[0].name),'B0-03 import');
  assert.equal(await p.evaluate(()=>{const snap=persistence.readSnapshot();snap.objects[0].name='outside';return persistence.readSnapshot().objects[0].name}),'B0-03 import');

@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const storage=require('../storage.js');
+const storage=require('./storage-fixture.cjs');
 const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
 const stage=(extra={})=>({title:'Одинаковое название',start:'2026-11-01',end:'2026-12-01',...extra});
 const schedule=(extra={})=>({id:'plan',...stage(),...extra});
@@ -48,7 +48,7 @@ test('real DataStore keeps nested schedule extensions in raw JSON across save, e
  assert.equal(p.status().blocked,false);const next=p.initial();next.schedule[0].notes='updated';
  assert.equal(p.commit(next).ok,true);const raw=JSON.parse(disk.get('db'));
  assert.deepEqual(raw.schedule,[{...data.schedule[0],notes:'updated'}]);assert.deepEqual(storage.create(adapter,'db',blank).initial().schedule,raw.schedule);
- const restored=storage.create({getItem:()=>null,setItem:()=>{}},'new',blank);assert.equal(restored.commit(raw,{importing:true}).ok,true);assert.deepEqual(restored.initial().schedule,raw.schedule);
+ const target=new Map();const restored=storage.create({getItem:k=>target.get(k)??null,setItem:(k,v)=>target.set(k,v)},'new',blank);assert.equal(restored.commit(raw,{importing:true}).ok,true);assert.deepEqual(restored.initial().schedule,raw.schedule);
 });
 test('schedule extension support keeps structural validation and unrelated collections strict',()=>{
  for(const plan of [schedule({title:{bad:true}}),schedule({start:'2026-02-30'}),schedule({substeps:[stage({notes:{bad:true}})]}),schedule({substeps:[stage({objectId:1})]}),schedule({substeps:[null]})])assert.throws(()=>storage.validate({...blank(),schedule:[plan]}),/Некорректные/);
@@ -68,6 +68,6 @@ test('equivalent decimals and quoted numeric text remain writable',()=>{for(cons
 for(const raw of ['{"version":3,"notes":"1e-400','{"notes":"\\\"1e400','{"n":1e400,','{"n":invalid}'])test('D03 syntax damage is recoverable without a numerical lock '+raw,()=>{
  const disk=new Map([['db',raw],['db_before_import','previous']]),writes=[];const adapter={getItem:k=>disk.get(k)??null,setItem:(k,v)=>{writes.push(k);disk.set(k,v)}};const p=storage.create(adapter,'db',blank);
  assert.equal(p.status().blocked,true);assert.equal(p.status().numberBlocked,false);assert.equal(p.commit(blank()).ok,false);assert.deepEqual(writes,[]);
- assert.throws(()=>storage.parseJsonSafely(raw),SyntaxError);assert.equal(p.commit(blank(),{importing:true}).ok,true);assert.equal(disk.get('db_before_import'),raw);assert.equal(JSON.parse(disk.get('db')).version,3);
+ assert.throws(()=>storage.parseJsonSafely(raw),SyntaxError);assert.equal(p.commit(blank(),{importing:true}).ok,false);assert.equal(disk.get('db_before_import'),'previous');assert.equal(disk.get('db'),raw);assert.deepEqual(writes,[]);
 });
 test('D03 escaped numeric strings do not become numeric tokens',()=>{const raw=JSON.stringify({text:'1e-400 " 1e400 '+String.fromCharCode(92,34).repeat(10000),n:0.1});assert.equal(storage.parseJsonSafely(raw).n,0.1);});

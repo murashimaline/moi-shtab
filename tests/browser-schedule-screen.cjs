@@ -31,7 +31,7 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
  fs.mkdirSync(out,{recursive:true});
  server=http.createServer((request,response)=>{
   const file=request.url==='/'?'index.html':request.url.slice(1);
-  if(!['index.html','storage.js'].includes(file))return response.writeHead(404).end();
+  if(!['index.html','storage.js','recovery.js'].includes(file))return response.writeHead(404).end();
   response.setHeader('Content-Type',file.endsWith('.js')?'text/javascript;charset=utf-8':'text/html;charset=utf-8');
   response.end(fs.readFileSync(path.join(root,file)));
  });
@@ -235,6 +235,8 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
    const done=page.getByRole('button',{name:'Земляные работы / разработка котлована и вывоз грунта',exact:true});
    await done.click();
    await page.locator('#scheduleWorkEdit').click();
+   // dialog.close dispatches its focus-return event asynchronously; wait before typing.
+   await page.waitForFunction(()=>!document.getElementById('scheduleWorkDialog').open&&document.activeElement===document.querySelector('#scheduleForm [name=title]'));
    assert.equal(await page.locator('#scheduleForm input[name=id]').inputValue(),'done');
    assert.equal(await page.locator('#scheduleForm input[name=title]').inputValue(),'Земляные работы / разработка котлована и вывоз грунта');
    assert.deepEqual(await snapshot(page),before);
@@ -260,7 +262,9 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
   }
   assert.deepEqual(await snapshot(page),before);await context.close();pass('CPU delay boundaries Nov25 Dec5 Dec6 in rows, summary and mutually exclusive filters');
  }
- {const {page,context}=await open(1440),before=await snapshot(page);const stageRow=row(page,'Одинаковое название').first();await stageRow.getByRole('button').click();assert.match(await page.locator('#scheduleWorkBody').innerText(),/Мастерская — испытание ВГ02/);await page.locator('#scheduleWorkEdit').click();assert.equal(await page.locator('#scheduleForm [name=id]').inputValue(),'parent');await page.locator('#scheduleForm [name=notes]').fill('Изменено через карточку стадии');await page.evaluate(()=>document.getElementById('scheduleForm').requestSubmit());
+ {const {page,context}=await open(1440),before=await snapshot(page);const stageRow=row(page,'Одинаковое название').first();await stageRow.getByRole('button').click();assert.match(await page.locator('#scheduleWorkBody').innerText(),/Мастерская — испытание ВГ02/);await page.locator('#scheduleWorkEdit').click();
+   // dialog.close dispatches its focus-return event asynchronously; wait before typing.
+   await page.waitForFunction(()=>!document.getElementById('scheduleWorkDialog').open&&document.activeElement===document.querySelector('#scheduleForm [name=title]'));assert.equal(await page.locator('#scheduleForm [name=id]').inputValue(),'parent');await page.locator('#scheduleForm [name=notes]').fill('Изменено через карточку стадии');await page.evaluate(()=>document.getElementById('scheduleForm').requestSubmit());
   const after=await snapshot(page),expected=JSON.parse(before.memory);expected.schedule[0].notes='Изменено через карточку стадии';delete expected._revision;const actual=JSON.parse(after.memory);delete actual._revision;assert.deepEqual(actual,expected);assert.deepEqual(JSON.parse(after.raw).schedule,expected.schedule);assert.deepEqual(after.confirmed.schedule,expected.schedule);assert.equal(after.backup,before.backup);assert.deepEqual(after.writes,['moiShtab_v03']);await page.reload();assert.deepEqual((await snapshot(page)).confirmed.schedule,expected.schedule);await context.close();pass('stage card saves through accepted safe editor with nested extras, IDs, history and reload preserved');
  }
 
@@ -269,7 +273,9 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
 
  for(const failure of ['quota','conflict']){
   const {page,context}=await open(390),before=await snapshot(page),dialogs=[];page.removeAllListeners('dialog');page.on('dialog',dialog=>{dialogs.push(dialog.message());return dialog.accept()});
-  await row(page,'Одинаковое название').first().getByRole('button').click();await page.locator('#scheduleWorkEdit').click();await page.locator('#scheduleForm [name=notes]').fill('Черновик стадии не терять');
+  await row(page,'Одинаковое название').first().getByRole('button').click();await page.locator('#scheduleWorkEdit').click();
+   // dialog.close dispatches its focus-return event asynchronously; wait before typing.
+   await page.waitForFunction(()=>!document.getElementById('scheduleWorkDialog').open&&document.activeElement===document.querySelector('#scheduleForm [name=title]'));await page.locator('#scheduleForm [name=notes]').fill('Черновик стадии не терять');
   if(failure==='quota')await page.evaluate(()=>{const write=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='moiShtab_v03')throw Error('synthetic quota failure');return write.call(this,key,value)}});
   else await page.evaluate(()=>{const raw=JSON.parse(localStorage.getItem('moiShtab_v03'));raw.schedule[0].notes='Внешнее изменение';localStorage.setItem('moiShtab_v03',JSON.stringify(raw))});
   const expectedRaw=(await snapshot(page)).raw;await page.evaluate(()=>document.getElementById('scheduleForm').requestSubmit());assert.match(dialogs.at(-1),/Данные не сохранены/);const after=await snapshot(page);assert.equal(after.raw,expectedRaw);assert.equal(after.backup,before.backup);assert.deepEqual(after.confirmed,before.confirmed);assert.equal(after.memory,before.memory);assert.equal(await page.locator('#scheduleForm [name=notes]').inputValue(),'Черновик стадии не терять');assert.deepEqual(after.writes,failure==='quota'?[]:['moiShtab_v03']);await context.close();pass('stage card editor '+failure+' refuses without losing raw, extra fields, history, backup or draft');

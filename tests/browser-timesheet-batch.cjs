@@ -1,3 +1,4 @@
+const {importJson}=require('./recovery-browser-fixture.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -31,7 +32,7 @@ let server,browser,passed=0;
 (async()=>{
  server=http.createServer((req,res)=>{
   const name=req.url==='/'?'index.html':req.url.slice(1);
-  if(!['index.html','storage.js'].includes(name))return res.writeHead(404).end();
+  if(!['index.html','storage.js','recovery.js'].includes(name))return res.writeHead(404).end();
   res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
   res.end(fs.readFileSync(path.join(root,name)));
  });
@@ -273,8 +274,8 @@ let server,browser,passed=0;
   assert.equal(exported.version,3);
   assert.deepEqual(exported.attendanceEditHistory,history);
   for(const candidate of [data,exported,exported]){
-   await page.locator('#importFile').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(candidate))});
-   await page.waitForFunction(()=>document.getElementById('importFile').value==='');
+   await importJson(page,{name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(candidate))});
+
    assert.match(await page.locator('#backupStatus').textContent(),/Данные импортированы/);
    assert.deepEqual((await snapshot()).db.attendanceEditHistory,history);
   }

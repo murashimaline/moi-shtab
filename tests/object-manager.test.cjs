@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {validate,create,diagnoseRaw}=require('../storage.js');
+const {validate,create,diagnoseRaw}=require('./storage-fixture.cjs');
 const legacy={id:'site',name:'Участок',manager:' Иванов И.  ',extra:'keep'};
 const fixture=(patch={})=>({
  version:3,objects:[legacy],workers:[{id:'w',name:'Иванов Иван'}],
