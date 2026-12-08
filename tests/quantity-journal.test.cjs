@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-const storage=require('../storage.js'),q=storage.quantityJournal;
+const storage=require('./storage-fixture.cjs'),q=storage.quantityJournal;
 const blank=()=>({version:3,objects:[{id:'a',name:'Same'},{id:'b',name:'Same B'}],tasks:[],works:[],goals:[],workers:[],attendance:[],payments:[],expenses:[],schedule:[]});
 const work=(extra={})=>({objectId:'a',name:'Работа',targetKind:'independent',planQuantity:null,planUnit:'',notes:'',...extra});
 const fact=(extra={})=>({objectId:'a',workId:'w',quantity:'0.3',unit:'кг',precision:'day',from:'2026-11-27',to:'2026-11-27',fixed:false,fixedQuantity:'0',notes:'',...extra});

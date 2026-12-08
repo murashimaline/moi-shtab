@@ -1,11 +1,11 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {create,createDataStore,validate,reference,resolveReference,referenceTargets}=require('../storage.js');
+const {create,createDataStore,validate,reference,resolveReference,referenceTargets}=require('./storage-fixture.cjs');
 const KEY='moiShtab_v03';
 function fixture(){return {version:3,objects:[{id:'same',name:'Объект'}],workers:[{id:'same',name:'Сотрудник',rate:'9000'}],tasks:[],works:[],goals:[],attendance:[{id:'old',workerId:'same',date:'2026-04-01',shifts:1}],payments:[],expenses:[]};}
 function disk(raw=JSON.stringify(fixture())){
  const values=new Map(raw===null?[]:[[KEY,raw]]),writes=[];
- return {values,writes,failRead:false,failKey:null,getItem(k){if(this.failRead)throw Error('read denied');return values.get(k)??null},setItem(k,v){if(this.failKey===k)throw Error('quota');writes.push([k,v]);values.set(k,v)}};
+ return {values,writes,failRead:false,failKey:null,getItem(k){if(this.failRead)throw Error('read denied');return values.get(k)??null},setItem(k,v){if(this.failKey===k||this.failKey==='checkpoint'&&k.startsWith(KEY+'_recovery_v1_'))throw Error('quota');writes.push([k,v]);values.set(k,v)}};
 }
 test('DataStore factory is backward compatible; reads isolate snapshots without writes or revision changes',()=>{
  assert.equal(createDataStore,create);
@@ -38,12 +38,12 @@ test('serialization, validation and quota failures preserve the confirmed snapsh
  }
 });
 test('import backup failure blocks replacement; primary failure preserves confirmed state and exact backup',()=>{
- for(const failedKey of [KEY+'_before_import',KEY]){
+ for(const failedKey of ['checkpoint',KEY]){
  const raw=JSON.stringify(fixture(),null,2),d=disk(raw),s=createDataStore(d,KEY,fixture),before=s.readSnapshot();
  const next=s.readSnapshot();next.objects[0].name='Imported';d.failKey=failedKey;
  assert.equal(s.commit(next,{importing:true}).ok,false);assert.equal(d.getItem(KEY),raw);assert.deepEqual(s.readSnapshot(),before);
- if(failedKey===KEY)assert.equal(s.readPreviousBackup(),raw);
- d.failKey=null;assert.equal(s.commit(next,{importing:true}).ok,true);assert.equal(s.readPreviousBackup(),raw);
+ assert.equal(s.readPreviousBackup(),null);if(failedKey===KEY)assert.ok([...d.values.values()].some(v=>{try{return JSON.parse(v).raw===raw}catch{return false}}));
+ d.failKey=null;assert.equal(s.commit(next,{importing:true}).ok,true);assert.equal(s.readPreviousBackup(),null);
  }
 });
 test('successful roundtrip preserves IDs, attachments, extension fields and unknown legacy rate',()=>{

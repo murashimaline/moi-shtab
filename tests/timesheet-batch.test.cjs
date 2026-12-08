@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const storage=require('../storage.js');
+const storage=require('./storage-fixture.cjs');
 
 const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
 const extract=(start,end)=>html.slice(html.indexOf(start),html.indexOf(end));

@@ -4,7 +4,7 @@ const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),
 let browser,server;
 const fixture=()=>({version:3,_revision:{number:12,token:'unchanged'},objects:[{id:'o',name:'Test'}],workers:[{id:'w',name:'Test',rate:9000}],tasks:[],works:[],goals:[],attendance:[{id:'a',workerId:'w',objectId:'o',date:'2026-01-10',status:'Смена',shifts:1,hours:'',shiftType:'day'}],payments:[],expenses:[]});
 (async()=>{
- server=http.createServer((req,res)=>{const f=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js','quantity-journal.js','quantity-ui.js'].includes(f))return res.writeHead(404).end();res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':'text/html');res.end(fs.readFileSync(path.join(__dirname,'..',f)))});
+ server=http.createServer((req,res)=>{const f=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js','recovery.js','quantity-journal.js','quantity-ui.js'].includes(f))return res.writeHead(404).end();res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':'text/html');res.end(fs.readFileSync(path.join(__dirname,'..',f)))});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',executablePath:process.env.BROWSER_EXECUTABLE_PATH||undefined,headless:true});
  async function scenario(name,raw,fn,beforeRun){

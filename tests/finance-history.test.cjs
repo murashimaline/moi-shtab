@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
-const {create}=require('../storage.js');
+const {create}=require('./storage-fixture.cjs');
 const empty=()=>Object.fromEntries([['version',3],...['objects','tasks','works','goals','workers','attendance','payments','expenses'].map(key=>[key,[]])]);
 const event=(id='old')=>({at:'2026-01-01T00:00:00.000Z',collection:'expenses',id,action:'create',before:'null',after:'{"amount":10}',source:'legacy'});
 function harness(history=[]){
@@ -39,7 +39,7 @@ test('DI01 restore preserves occurrence counts from each side and is idempotent'
   assert.deepEqual(result.financeHistory.slice(0,history.length),history);
   assert.equal(result.financeHistory.filter(row=>row.id==='old').length,Math.max(existing,incoming));
   assert.equal(result.financeHistory.filter(row=>row.id==='incoming').length,2);
-  assert.equal(values.get('db_before_import'),raw);
+  assert.equal(values.get('db_before_import'),'prior backup');assert.ok([...values.values()].some(v=>{try{return JSON.parse(v).raw===raw}catch{return false}}));
   const expected=result.financeHistory;
   for(let attempt=0;attempt<2;attempt++){
    result=saved(store,candidate,{importing:true});
@@ -60,7 +60,7 @@ test('DI01 new equal financial events are recorded individually, while no-op sav
   constructor(...args){super(...(args.length?args:[timestamp]));}
   static now(){return Date.parse(timestamp);}
  }
- const context=vm.createContext({module:{exports:{}},ProrabkaQuantity:require('../quantity-journal.js'),Date:FixedDate});
+ const context=vm.createContext({module:{exports:{}},ProrabkaRecovery:require('../recovery.js'),ProrabkaQuantity:require('../quantity-journal.js'),Date:FixedDate});
  vm.runInContext(fs.readFileSync(require.resolve('../storage.js'),'utf8'),context);
  const {disk}=harness(),store=context.module.exports.create(disk,'db',empty);
  const row={id:'income',date:'2026-05-01',amount:100};
@@ -82,7 +82,7 @@ test('DI01 ordinary and restore write failures preserve all events until success
   assert.equal(store.commit(next,{importing}).ok,false);
   assert.equal(values.get('db'),raw);
   assert.deepEqual(store.readSnapshot(),snapshot);
-  assert.equal(values.get('db_before_import'),importing?raw:'prior backup');
+  assert.equal(values.get('db_before_import'),'prior backup');
   disk.fail=false;
   const result=saved(store,next,{importing});
   assert.equal(result.financeHistory.length,importing?4:3);

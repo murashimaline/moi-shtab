@@ -1,6 +1,7 @@
 /* Version 3 stays readable by existing exports. Revisions are additive metadata. */
 (function(root){
 'use strict';
+const recovery=typeof require==='function'?require('./recovery.js'):root.ProrabkaRecovery;
 const collections=['objects','tasks','works','goals','workers','attendance','payments','expenses','schedule','income','accountable','warehouse','warehouseMovements','timesheetImports'];
 const quantityJournal=typeof require==='function'?require('./quantity-journal.js'):root.ProrabkaQuantity;
 collections.push(...quantityJournal.names);
@@ -265,10 +266,22 @@ function parseJsonSafely(source){assertJsonNumberSafety(source);return JSON.pars
 function create(storage,key,empty){
  let raw=null,confirmed=empty(),blocked=false,conflict=false,error='',numberError='';
  try{raw=storage.getItem(key);if(raw!==null){try{assertJsonNumberSafety(raw)}catch(e){if(e.code==='JSON_NUMBER_PRECISION')numberError='Обычные операции записи в текущую базу заблокированы: '+e.message+' Доступна непроверенная выгрузка точного исходного JSON. Специальное восстановление ещё не реализовано.';throw numberError?Error(numberError):e}confirmed=validate(JSON.parse(raw),{links:false})}}catch(e){blocked=true;error=e.message}
- return {
+ const api={
   initial:()=>clone(confirmed), readSnapshot:()=>clone(confirmed),
   capabilities:()=>capabilities,
   readPreviousBackup:()=>storage.getItem(key+'_before_import'),
+  listRecovery:()=>recovery.list(storage,key),
+  readRecovery:name=>recovery.readPoint(storage,name,key).raw,
+  assertImportSource(){
+   if(numberError)throw Error(numberError);
+   if(blocked)throw Error('Исходная база не прошла проверку. Обычный импорт запрещён; сохраните исходный JSON. Специальное восстановление Д02 не включено.');
+   if(conflict||storage.getItem(key)!==raw)throw Error('Исходная база изменилась. Сохраните форму и перечитайте данные.');
+   if(raw!==null){recovery.exactUtf8(raw);validate(parseJsonSafely(raw));}
+   return raw;
+  },
+  prepareImport(bytes){const input=recovery.prepareInput(bytes);validate(parseJsonSafely(recovery.readInput(input)));return input;},
+  verifyExternalCopy(first,second){const source=api.assertImportSource();if(source===null)return null;return recovery.verifyExternal(source,first,second);},
+  commitImport(input,externalProof){return api.commit(undefined,{importing:true,importInput:input,externalProof});},
   readRaw:()=>storage.getItem(key),
   prepareJsonExport(){
    // Export only the saved source. Never serialize the UI or the normalized
@@ -284,7 +297,7 @@ function create(storage,key,empty){
   },
   status:()=>({blocked,conflict,error,raw,numberBlocked:Boolean(numberError)}),
   observe(event){if(event.key===key||event.key===null){if(event.newValue!==raw){conflict=true;return true}}return false},
-  commit(candidate,{importing=false,recordChanges=[],attendanceBatch=false}={}){
+  commit(candidate,{importing=false,recordChanges=[],attendanceBatch=false,importInput,externalProof}={}){
    try{
     if(numberError)throw Error(numberError);
     if(raw!==null&&!blocked)assertJsonNumberSafety(raw);
@@ -292,6 +305,7 @@ function create(storage,key,empty){
     if(conflict||storage.getItem(key)!==raw){conflict=true;throw Error('Данные изменены в другой вкладке. Сохраните введённое отдельно и перезагрузите страницу.');}
     // Every successful save must be restorable with the same strict validator.
     // Reject dangling references rather than cascading away historical records.
+    if(importing){candidate=parseJsonSafely(recovery.readInput(importInput));api.assertImportSource();}
     const next=validate(candidate);
     if(importing&&raw!==null){
      // A blocked load may have an empty confirmed snapshot. Protect the actual source,
@@ -325,14 +339,14 @@ function create(storage,key,empty){
     next._revision={number:(Number(confirmed._revision?.number)||0)+1,token:Date.now().toString(36)+Math.random().toString(36).slice(2)};
     const encoded=JSON.stringify(next);
     // A single setItem is atomic. Failure leaves the previous primary value intact.
-    // Save the exact previous bytes before a destructive replacement, including damaged JSON.
-    if(importing&&raw!==null)storage.setItem(key+'_before_import',raw);
-    storage.setItem(key,encoded);
+    // Import requires a validated source, external proof and a separate immutable checkpoint.
+    const checkpoint=importing?recovery.replace(storage,key,raw,encoded,externalProof,{check:()=>{if(conflict)throw Error('Известный конфликт базы. Импорт запрещён.');}}):null;
+    if(!importing)storage.setItem(key,encoded);
     raw=encoded;confirmed=next;blocked=false;error='';
-    return {ok:true,value:clone(confirmed)};
-   }catch(e){return {ok:false,value:clone(confirmed),error:e.message}}
+    return {ok:true,value:clone(confirmed),...(checkpoint||{})};
+   }catch(e){return {ok:false,value:clone(confirmed),error:e.message,recoveryKey:e.recoveryKey,checkpointVerified:e.checkpointVerified,stage:e.stage,primaryMayHaveChanged:e.primaryMayHaveChanged}}
   }
- };
+ };return api;
 }
 function salaryExpenseHint(row){
  return /зарплат|з\s*\/\s*п|оплата труда|аванс(?:ы)? рабоч/iu.test([row.category,row.notes].filter(Boolean).join(' '));
@@ -851,5 +865,5 @@ function diagnoseRaw(raw){
   }
  return done(complete);
 }
-const api={objectNameKey,assertObjectNames,quantityJournal,parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
+const api={recovery,objectNameKey,assertObjectNames,quantityJournal,parseJsonSafely,diagnoseRaw,validate,create,createDataStore:create,createIdAllocator,reference,resolveReference,referenceTargets,protectClosedReports,financialChanges,salaryExpenseHint,salaryExpense,protectSalaryExpenses,attendanceShifts,attendanceAccrualCents};if(typeof module!=='undefined')module.exports=api;else root.ProrabkaStorage=api;
 })(globalThis);
