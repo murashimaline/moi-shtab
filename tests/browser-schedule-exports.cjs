@@ -35,7 +35,7 @@ let server,browser;
  fs.mkdirSync(out,{recursive:true});
  server=http.createServer((req,res)=>{
   const file=req.url==='/'?'index.html':req.url.slice(1);
-  if(!['index.html','storage.js','recovery.js'].includes(file))return res.writeHead(404).end();
+  if(!['index.html','storage.js','recovery.js','quantity-journal.js','quantity-ui.js'].includes(file))return res.writeHead(404).end();
   res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
   res.end(fs.readFileSync(path.join(root,file)));
  });

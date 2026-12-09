@@ -89,14 +89,14 @@ test('known source change A to B to A remains locked even when bytes return',()=
 test('first import has no previous primary to checkpoint; legacy is still unchanged',()=>{
  const h=fixture(null),result=h.store.commitImport(...prepare(h));assert.equal(result.ok,true,result.error);assert.equal(result.checkpointVerified,false);assert.equal(result.recoveryKey,null);assert.equal(h.store.readPreviousBackup(),legacy);
 });
-test('PR28 frozen synthetic quantity policy preserves journal through recovery primitive; main fails closed',()=>{
+test('integrated PR28 policy restores journal through the full protected DataStore API',()=>{
  const cp=require('node:child_process'),vm=require('node:vm');const sha='0e27feb9cf752e05bd837dd1f145b68d7b99dd85';
  const source=file=>cp.execFileSync('git',['show',sha+':'+file],{cwd:require('node:path').join(__dirname,'..'),encoding:'utf8'});
  const qc={module:{exports:{}}};vm.runInNewContext(source('quantity-journal.js'),qc);const sc={module:{exports:{}},ProrabkaQuantity:qc.module.exports};vm.runInNewContext(source('storage.js'),sc);const future=sc.module.exports,q=future.quantityJournal;
  const data={...blank(),objects:[{id:'a',name:'A'}],schedule:[]};let next=data;
  for(const [collection,id,values]of [['quantityWorks','w',{objectId:'a',name:'Work',targetKind:'independent',planQuantity:'1',planUnit:'кг',notes:''}],['quantityFacts','f',{objectId:'a',workId:'w',quantity:'0.3',unit:'кг',precision:'day',from:'2026-11-27',to:'2026-11-27',fixed:false,fixedQuantity:'0',notes:''}]])next=q.command(next,{operationId:'op_'+id,collection,id,before:null,values},()=> 'hist_'+id).value;
- const canonical=JSON.stringify(future.validate(next)),h=fixture(canonical),raw=h.values.get(key);assert.equal(h.store.status().blocked,true);assert.equal(h.store.commitImport(h.store.prepareImport(bytes(JSON.stringify(blank()))),null).ok,false);assert.equal(h.values.get(key),raw);
- // Test the isolated recovery protocol under the future policy, without copying its runtime into main.
- const incoming=future.validate(JSON.parse(canonical)),proof=R.verifyExternal(raw,bytes(raw),bytes(raw)),result=R.replace(h.disk,key,raw,JSON.stringify(incoming),proof);
+ const canonical=JSON.stringify(future.validate(next)),h=fixture(canonical),raw=h.values.get(key);assert.equal(h.store.status().blocked,false);assert.equal(h.store.commitImport(h.store.prepareImport(bytes(JSON.stringify(blank()))),null).ok,false);assert.equal(h.values.get(key),raw);
+ // The integrated policy accepts the valid journal; a destructive old-image import still refuses.
+ const result=h.store.commitImport(...prepare(h,canonical));assert.equal(result.ok,true,result.error);
  const restored=future.validate(JSON.parse(h.values.get(key)));for(const name of ['quantityWorks','quantityFacts','quantityHistory'])assert.equal(JSON.stringify(restored[name]),JSON.stringify(next[name]));assert.equal(h.store.readRecovery(result.recoveryKey),raw);
 });

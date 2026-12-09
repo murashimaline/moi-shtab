@@ -19,7 +19,7 @@ async function scenario(name,run,{width=1440,raw=JSON.stringify(data(),null,2),l
  try{await p.goto(origin);await p.evaluate(()=>document.querySelector('#workForm [name=notes]').value='Несохранённая форма');await run(p,dialogs);assert.deepEqual(errors,[]);passed++;results.push({name,width,passed:true,userAgent:await p.evaluate(()=>navigator.userAgent)});console.log('Recovery '+name+' PASS');}catch(error){console.error({name,dialogs,errors,status:await p.locator('#backupStatus').textContent(),source:await p.locator('#recoverySourceStatus').textContent()});throw error;}finally{await ctx.close();}
 }
 (async()=>{
- server=http.createServer((req,res)=>{const name=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js','recovery.js'].includes(name))return res.writeHead(404).end();res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');res.end(fs.readFileSync(path.join(repo,name)))});await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ server=http.createServer((req,res)=>{const name=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js','recovery.js','quantity-journal.js','quantity-ui.js'].includes(name))return res.writeHead(404).end();res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');res.end(fs.readFileSync(path.join(repo,name)))});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true});
  for(const width of [1440,390,320])await scenario('external file, immutable copies, UI '+width,async p=>{
   const before=await state(p),source=await external(p,width);assert.equal(fs.readFileSync(source,'utf8'),before.raw);
@@ -31,6 +31,23 @@ async function scenario(name,run,{width=1440,raw=JSON.stringify(data(),null,2),l
   await p.locator('#recoveryPanel').screenshot({path:path.join(out,'recovery-'+width+'.png')});
   const old=await p.evaluate(()=>persistence.listRecovery().map(x=>[x.key,persistence.readRecovery(x.key)]));await p.reload();assert.deepEqual(await p.evaluate(()=>persistence.listRecovery().map(x=>[x.key,persistence.readRecovery(x.key)])),old);
  },{width});
+ for(const width of [1440,390,320])await scenario('I02 quantitative restore with fault, retry, draft and reload '+width,async p=>{
+  const {corrected}=require('./f01-integration-fixture.cjs');
+  await p.evaluate(()=>{setActiveObject('a');showPage('works');document.getElementById('quantityJournal').open=true});
+  await p.locator('#quantityWorkForm [name=name]').fill('Несохранённый количественный черновик');
+  await p.waitForFunction(()=>Object.keys(sessionStorage).some(k=>k.startsWith('prorabka.quantity.form.v1:')));
+  const buffers=()=>p.evaluate(()=>Object.fromEntries(Object.keys(sessionStorage).filter(k=>k.startsWith('prorabka.quantity.form.v1:')).map(k=>[k,sessionStorage.getItem(k)])));
+  const oldBuffers=await buffers(),before=await state(p),source=await external(p,'i02-'+width),candidate=corrected(JSON.parse(before.raw));
+  await chooseIncoming(p,JSON.stringify(candidate));await chooseSource(p,source);
+  await p.evaluate(key=>{Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('synthetic primary quota','QuotaExceededError');return originalSet.call(this,k,v)}},key);
+  await confirmImport(p);assert.equal(await p.locator('#backupStatus').getAttribute('data-state'),'error');assert.deepEqual(await state(p),before);assert.deepEqual(await buffers(),oldBuffers);
+  await p.evaluate(()=>Storage.prototype.setItem=originalSet);await confirmImport(p);assert.equal(await p.locator('#backupStatus').getAttribute('data-state'),'success');
+  const saved=await state(p);for(const n of ['quantityWorks','quantityFacts','quantityHistory','financeHistory','works','expenses','attendance','custom'])assert.deepEqual(saved.confirmed[n],candidate[n]);
+  assert.deepEqual(await p.evaluate(()=>db.attendance.map(a=>ProrabkaStorage.attendanceAccrualCents(a))),[900000,600000]);assert.equal(await p.evaluate(()=>ProrabkaQuantity.summary(db,'qw').progress),'60%');
+  assert.equal(saved.legacy,before.legacy);assert.deepEqual(await buffers(),oldBuffers);assert.equal(await p.locator('#quantityWorkForm [name=name]').inputValue(),'Несохранённый количественный черновик');
+  assert.deepEqual(await p.evaluate(()=>persistence.listRecovery().map(x=>persistence.readRecovery(x.key))),[before.raw,before.raw]);
+  await p.locator('#recoveryPanel').screenshot({path:path.join(out,'i02-recovery-'+width+'.png')});await p.reload();assert.equal((await state(p)).raw,saved.raw);assert.deepEqual(await buffers(),oldBuffers);assert.equal(await p.evaluate(()=>persistence.listRecovery().length),2);
+ },{width,raw:JSON.stringify(require('./f01-integration-fixture.cjs').fixture(),null,2)});
  for(const mode of ['checkpoint','quota','mismatch','read','primary'])await scenario('fault '+mode+' and retry',async p=>{
   const before=await state(p),source=await external(p,mode);await chooseIncoming(p,JSON.stringify({...data(),custom:'incoming'}));await chooseSource(p,source);
   await p.evaluate(({key,mode})=>{const prefix=key+'_recovery_v1_';Storage.prototype.setItem=function(k,v){recoveryWrites.push(k);if(k.startsWith(prefix)&&['checkpoint','quota'].includes(mode))throw new DOMException('synthetic '+mode,mode==='quota'?'QuotaExceededError':'SecurityError');if(k===key&&mode==='primary')throw new DOMException('synthetic primary','QuotaExceededError');return originalSet.call(this,k,v)};Storage.prototype.getItem=function(k){const v=originalGet.call(this,k);if(k.startsWith(prefix)&&v!==null&&mode==='mismatch')return v+' ';if(k.startsWith(prefix)&&v!==null&&mode==='read')throw new DOMException('read fault','SecurityError');return v};},{key,mode});

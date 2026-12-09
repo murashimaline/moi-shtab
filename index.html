@@ -512,6 +512,7 @@ nav .nav-dropdown-panel button.active{background:#0b71ba;color:#fff}
 
 </main>
 <footer><div class="footer-backup" id="footerBackup"><button class="btn secondary footer-backup-toggle" id="backupToggle" type="button">Резервная копия · экспорт / импорт JSON</button><div hidden="" id="backupDetails"><div class="panel"><h2>Экспорт и импорт JSON</h2><p>Экспортирует сохранённый JSON этого устройства с имеющимися в нём данными и встроенными вложениями. Несохранённые правки не включаются. Подготовка скачивания не подтверждает сохранение файла на устройстве или полноту резервной копии всего архива.</p><div class="actions"><button class="btn" id="exportBtn">Экспортировать сохранённый JSON</button><label class="btn secondary" style="display:inline-flex;justify-content:center;cursor:pointer">Импортировать JSON<input accept=".json,application/json" id="importFile" style="display:none" type="file"/></label></div><p class="notice" style="margin-top:12px">Импорт заменит текущие данные на этом устройстве. Перед заменой сохраните исходный JSON и отдельно проверьте возможность восстановления. Храните резервные файлы в безопасном месте.</p><div aria-live="polite" id="backupStatus"></div></div></div></div><p class="footer-note">Прорабка 0.9.7 · Данные хранятся только в браузере этого устройства. Сохраняйте резервную копию перед обновлением.</p></footer>
+<script src="quantity-journal.js"></script>
 <script src="recovery.js"></script>
 <script src="storage.js"></script>
 <script>
@@ -872,7 +873,7 @@ function saveRecord(collection,record,target){
  return save({recordChanges});
 }
 function resetForm(id){formEdits.delete(id);if(id==='workForm')Array.from(document.getElementById('workWorkerPicker').options).forEach(o=>o.selected=false);if(id==='scheduleForm'){document.getElementById('substepsEditor').innerHTML='';scheduleEditor=undefined;}if(id==='expenseForm')renderExistingReceipts([]);const f=document.getElementById(id);f.reset();if(id==='objectForm'){f.elements.managerChoice.value='';renderObjectManagerPicker();}if(f.elements.id)f.elements.id.value='';if(f.elements.date)f.elements.date.value=today();if(f.elements.shifts)f.elements.shifts.value='1';if(f.elements.hours)f.elements.hours.value='8';if(f.elements.fine)f.elements.fine.value='0';if(f.elements.deduction)f.elements.deduction.value='0'}
-function setForm(id,record){rememberEdit(id,record);if(id==='workForm')Array.from(document.getElementById('workWorkerPicker').options).forEach(o=>o.selected=(record.workerIds||[]).includes(o.value));if(id==='scheduleForm'){document.getElementById(id).reset();renderSubstepEditor(record.substeps||[]);}if(id==='expenseForm'){renderExistingReceipts(record.receipts||[]);document.getElementById('expensePaymentSource').value=record.paymentSource||''}if(id==='paymentForm')document.getElementById('wagePaymentSource').value=record.paymentSource||'other';const f=document.getElementById(id);for(const [k,v] of Object.entries(record))if(f.elements[k]&&f.elements[k].type!=='file')f.elements[k].value=v??'';if(id==='scheduleForm'){scheduleEditor.fields=scheduleFormFields(f);scheduleEditor.changed=new Set();f.onchange=event=>{if(event.target.name)scheduleEditor?.changed?.add(event.target.name)};}if(id==='objectForm'){f.elements.managerChoice.value='';document.getElementById('objectManagerSearch').value='';renderObjectManagerPicker();}f.scrollIntoView({behavior:'smooth',block:'start'})}
+function setForm(id,record){rememberEdit(id,record);if(id==='workForm'){document.getElementById(id).reset();Array.from(document.getElementById('workWorkerPicker').options).forEach(o=>o.selected=(record.workerIds||[]).includes(o.value));}if(id==='scheduleForm'){document.getElementById(id).reset();renderSubstepEditor(record.substeps||[]);}if(id==='expenseForm'){renderExistingReceipts(record.receipts||[]);document.getElementById('expensePaymentSource').value=record.paymentSource||''}if(id==='paymentForm')document.getElementById('wagePaymentSource').value=record.paymentSource||'other';const f=document.getElementById(id);for(const [k,v] of Object.entries(record))if(f.elements[k]&&f.elements[k].type!=='file')f.elements[k].value=v??'';if(id==='workForm')formEdits.get(id).fields={...Object.fromEntries(['date','objectId','title','volume','materials','workersCount','notes'].map(key=>[key,f.elements[key].value])),workerIds:Array.from(document.getElementById('workWorkerPicker').selectedOptions).map(o=>o.value),photos:record.photos||[]};if(id==='scheduleForm'){scheduleEditor.fields=scheduleFormFields(f);scheduleEditor.changed=new Set();f.onchange=event=>{if(event.target.name)scheduleEditor?.changed?.add(event.target.name)};}if(id==='objectForm'){f.elements.managerChoice.value='';document.getElementById('objectManagerSearch').value='';renderObjectManagerPicker();}f.scrollIntoView({behavior:'smooth',block:'start'})}
 function removeItem(collection,id){
  if(collection==='workers'){
   const linked=db.objects.filter(object=>object.managerId===id);
@@ -1279,6 +1280,7 @@ function submitCollection(formId,collection){
   let record=formData(event.currentTarget);
   if(formId==='taskForm'&&activeObjectId)record.objectId=activeObjectId;
   try{
+   if(collection==='objects'){document.getElementById('objectNameMessage')?.remove();ProrabkaStorage.assertObjectNames([...db.objects.filter(row=>row.id!==record.id),record]);}
    const {target,old}=prepareFormRecord(formId,collection,record);
    if(collection==='objects'){
     const {managerChoice}=record;
@@ -1297,21 +1299,22 @@ function submitCollection(formId,collection){
    }
    if(collection==='attendance')record=prepareManualAttendance(record);
    if(saveRecord(collection,record,target))resetForm(formId);
-  }catch(error){alert(error.message)}
+  }catch(error){if(collection==='objects'){let message=document.getElementById('objectNameMessage');if(!message){message=document.createElement('p');message.id='objectNameMessage';message.setAttribute('role','alert');document.getElementById(formId).append(message);}message.textContent=error.message;}alert(error.message)}
  });
 }
 
 document.getElementById('workForm').addEventListener('submit',async e=>{
  e.preventDefault();
  const f=e.currentTarget,x=formData(f);
- if(activeObjectId)x.objectId=activeObjectId;
  const files=Array.from(f.elements.photos.files||[]);
  try{
   const {target,old}=prepareFormRecord('workForm','works',x);
+  if(!old&&activeObjectId)x.objectId=activeObjectId;
   x.workerIds=Array.from(document.getElementById('workWorkerPicker').selectedOptions).map(o=>o.value);
   x.photos=files.length?await Promise.all(files.map(readDataURL)):(old?.photos||[]);
   if(formEdits.get('workForm')!==target)throw Error('Выбранная запись изменилась. Откройте форму заново.');
-  if(saveRecord('works',x,target))resetForm('workForm');
+  const saved=old?{...old,...Object.fromEntries(Object.entries(x).filter(([key,value])=>key!=='id'&&JSON.stringify(value)!==JSON.stringify(target.fields[key])))}:x;
+  if(saveRecord('works',saved,target))resetForm('workForm');
  }catch(error){alert(error.message||'Не удалось прочитать одно из фото. Попробуйте выбрать файлы ещё раз.')}
 });
 
@@ -2297,6 +2300,9 @@ function prepareTimesheetImport(p){
  if(existingImport&&JSON.stringify(existingImport.review.map(reviewFields))!==JSON.stringify(review)){
   fail('Строки для уточнения в файле отличаются от сохранённых. Сверьте файл с прежним переносом. Данные не изменены.');
  }
+ const exactObjectNames=new Set(next.objects.map(o=>o.name));
+ const incomingObjectNames=[...new Set(p.entries.map(e=>e.objectName).filter(Boolean))].filter(name=>!exactObjectNames.has(name));
+ ProrabkaStorage.assertObjectNames([...next.objects,...incomingObjectNames.map(name=>({name}))]);
  const allocateWorkerId=ProrabkaStorage.createIdAllocator(next.workers);
  const allocateObjectId=ProrabkaStorage.createIdAllocator(next.objects);
  const allocateAttendanceId=ProrabkaStorage.createIdAllocator(next.attendance);
@@ -2308,13 +2314,14 @@ function prepareTimesheetImport(p){
  const attKeys=new Map(),payKeys=new Map();
  for(const a of next.attendance)if(a.importSourceKey){if(attKeys.has(a.importSourceKey))fail('В приложении повторяются ранее импортированные смены.');attKeys.set(a.importSourceKey,a)}
  for(const a of next.payments)if(a.importSourceKey){if(payKeys.has(a.importSourceKey))fail('В приложении повторяются ранее импортированные выплаты.');payKeys.set(a.importSourceKey,a)}
- const objects=new Map();for(const o of next.objects)if(!objects.has(timesheetNorm(o.name)))objects.set(timesheetNorm(o.name),o);
+ ProrabkaStorage.assertObjectNames(next.objects);
+ const objects=new Map(next.objects.map(o=>[ProrabkaStorage.objectNameKey(o.name),o]));
  const entrySig=e=>JSON.stringify([timesheetNorm(e.workerName),e.date,e.objectName,e.shiftType,e.shifts,e.rate,e.paid,e.fine,e.sheet,e.cell]);
  for(const e of p.entries){
   const old=attKeys.get(e.sourceKey),signature=entrySig(e),worker=workers.get(timesheetNorm(e.workerName));
   if(old){if(old.importFingerprint!==signature)fail('Источник смены '+e.sheet+'!'+e.cell+' изменился после предыдущего переноса. Нужна сверка.');stats.entriesSkipped++;continue}
   if(next.attendance.some(a=>!a.importSourceKey&&a.workerId===worker.id&&a.date===e.date))fail('Уже есть ручная запись табеля: '+worker.name+', '+e.date+'. Сверьте её перед переносом, чтобы не задвоить смены.');
-  let objectId='';if(e.objectName){const n=timesheetNorm(e.objectName);let o=objects.get(n);if(!o){o={id:allocateObjectId(),name:e.objectName,address:'',manager:'',notes:'Объект из табеля'};next.objects.push(o);objects.set(n,o)}objectId=o.id}
+  let objectId='';if(e.objectName){const n=ProrabkaStorage.objectNameKey(e.objectName);let o=objects.get(n);if(o&&o.name!==e.objectName)fail('Объект с таким названием уже существует: «'+o.name+'». Название источника отличается; автоматическое сопоставление запрещено.');if(!o){o={id:allocateObjectId(),name:e.objectName,address:'',manager:'',notes:'Объект из табеля'};next.objects.push(o);objects.set(n,o)}objectId=o.id}
   next.attendance.push({id:allocateAttendanceId(),date:e.date,workerId:worker.id,objectId,status:e.shifts===0.5?'Половина смены':'Смена',hours:'',shifts:e.shifts,fine:e.fine,deduction:0,adjustmentReason:e.fine?'Красная отметка в исходном табеле':'',notes:e.sheet+'!'+e.cell+' · исходная отметка: '+String(e.rawValue),shiftType:e.shiftType,ratePerShift:e.rate,sourcePaid:e.paid,importSourceKey:e.sourceKey,importFingerprint:signature});stats.entriesAdded++;
  }
  for(const pmt of p.payments){
@@ -2782,5 +2789,6 @@ renderTimesheetCalendar();
 })();
 
 </script>
+<script src="quantity-ui.js"></script>
 </body>
 </html>

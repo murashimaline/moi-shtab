@@ -12,7 +12,7 @@ const submit=page=>page.evaluate(()=>document.getElementById('scheduleForm').req
 const patch=async(page,selector,value)=>page.locator(selector).fill(value);
 let server,browser,passed=0;
 (async()=>{
- server=http.createServer((req,res)=>{const file=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js','recovery.js'].includes(file))return res.writeHead(404).end();res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');res.end(fs.readFileSync(path.join(repo,file)))});
+ server=http.createServer((req,res)=>{const file=req.url==='/'?'index.html':req.url.slice(1);if(!['index.html','storage.js','recovery.js','quantity-journal.js','quantity-ui.js'].includes(file))return res.writeHead(404).end();res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');res.end(fs.readFileSync(path.join(repo,file)))});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin='http://127.0.0.1:'+server.address().port;
  browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true});
  async function scenario(name,run,data=fixture()){
@@ -96,10 +96,10 @@ let server,browser,passed=0;
   const downloadPromise=page.waitForEvent('download');await page.evaluate(()=>document.getElementById('downloadRawRecovery').click());const file=await downloadPromise;const location=path.join(output,'unsafe-'+token.replace(/[^a-z0-9]/gi,'_')+'.json');await file.saveAs(location);assert.equal(fs.readFileSync(location,'utf8'),raw);
  },(()=>{const data=fixture();data.schedule[0].extension={n:'TOKEN'};data.schedule[0].substeps[0].extension={n:'TOKEN'};return data})());
 
- for(const raw of ['{"version":3,"notes":"1e-400','{"notes":"'+String.fromCharCode(92,34).repeat(1000),'true garbage'])await scenario('D03 damaged source requires separate D02 '+raw.slice(0,30),async(page,dialogs,data)=>{
+ for(const raw of ['{"version":3,"notes":"1e-400','{"notes":"'+String.fromCharCode(92,34).repeat(1000),'true garbage'])await scenario('R03 damaged JSON retains raw and backup when preservation cannot be proved '+raw.slice(0,30),async(page,dialogs,data)=>{
   await page.evaluate(({key,raw})=>localStorage.setItem(key,raw),{key,raw});await page.reload();const before=await snapshot(page);assert.equal(await page.evaluate(()=>persistence.status().numberBlocked),false);assert.equal(await page.locator('#downloadRawRecovery').isEnabled(),true);
   await page.evaluate(()=>save());assert.deepEqual(await snapshot(page),before);
-  await importJson(page,{name:'verified.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});assert.deepEqual(await snapshot(page),before);assert.match(dialogs.at(-1),/Специальное восстановление Д02 не включено/);
+  await importJson(page,{name:'verified.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});assert.deepEqual(await snapshot(page),before);assert.equal(await page.evaluate(()=>persistence.status().blocked),true);assert.match(dialogs.at(-1),/Специальное восстановление Д02 не включено/);
  });
  const stress=[];
  for(const size of [80000,200000,1048576])for(const kind of ['escaped-valid','escaped-broken','long-number','large-exponent','zero-run'])await scenario('D03 startup stress '+size+' '+kind,async page=>{

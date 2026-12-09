@@ -87,7 +87,7 @@ const withoutRevision=({_revision,...data})=>data;
  )));
  server=http.createServer((req,res)=>{
   const f=req.url.endsWith('/')?req.url+'index.html':req.url;
-  const body=sources.get(f)??(['/index.html','/storage.js','/recovery.js'].includes(f)?fs.readFileSync(path.join(repo,f.slice(1))):null);
+  const body=sources.get(f)??(['/index.html','/storage.js','/recovery.js','/quantity-journal.js','/quantity-ui.js'].includes(f)?fs.readFileSync(path.join(repo,f.slice(1))):null);
   if(!body)return res.writeHead(404).end();
   res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
   res.end(body);
