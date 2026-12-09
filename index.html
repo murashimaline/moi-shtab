@@ -1700,7 +1700,7 @@ function ganttWorkbook(records,windowStart,assessment){
   if(i<ganttProgress.length){
    row('5:8',ganttProgress[i],'note');
    metric(row,9,...count(`${range('R')},E${r}`,i===4?counted.length:0));
-  }else{
+  }else if(i===ganttProgress.length){
    row('5:8','Расхождения «Выполнено» и готовность <100%','note');
    metric(row,9,...count(`${range('J')},"Выполнено",${range('R')},"<>Нет данных",${range('R')},"<>Вне диапазона",${range('I')},"<1"`,0));
   }

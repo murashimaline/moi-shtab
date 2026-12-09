@@ -11,7 +11,7 @@ for(const [date,start,end,status,want]of [
  ['2026-12-06','2026-11-01','2026-12-05','Выполнено','Выполнено'],['2026-12-06','2026-11-01','2026-12-05','Unknown','Нет данных'],['2026-12-06','2026-12-01','2026-12-06','Запланировано','Запланировано']
 ])test('K01 UI/XLSX cached status '+JSON.stringify([date,start,end,status]),()=>{
  const record={title:'Synthetic',start,end,status},ui=c.scheduleGetState(record,date),book=c.ganttWorkbook([record],c.ganttDate(date),c.ganttDate(date));
- assert.equal(ui.title,want);assert.equal(unescape(cell(book.sheet2,'J17').match(/<v>(.*?)<\/v>/s)[1]),want);
+ assert.equal((book.sheet2.match(/Расхождения «Выполнено» и готовность/g)||[]).length,1);assert.equal(ui.title,want);assert.equal(unescape(cell(book.sheet2,'J17').match(/<v>(.*?)<\/v>/s)[1]),want);
  const source=cell(book.sheet2,'H17');assert.ok(source.includes(status));assert.ok(!cell(book.sheet2,'F17').includes('<v>'));assert.ok(!cell(book.sheet2,'G17').includes('<v>'));assert.ok(!cell(book.sheet2,'I17').includes('<v>'));
  if(want==='Задержка'&&ui.valid)assert.equal(unescape(cell(book.sheet2,'K17').match(/<v>(.*?)<\/v>/s)[1]),'Отмечена задержка');
  if(want==='Просрочено')assert.ok(cell(book.sheet2,'K17').includes('Просрочено +1 дн.'));
