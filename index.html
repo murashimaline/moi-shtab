@@ -1670,11 +1670,11 @@ function ganttWorkbook(records,windowStart,assessment){
   const start=ganttDate(x.start),end=ganttDate(x.end),count=x.kind==='Стадия'||!x.substeps?.length?1:0;
   const valid=typeof start==='number'&&typeof end==='number'&&end>=start;
   const source=x.status||'';
-  const status=source==='Выполнено'?source:source==='Задержка'?'Просрочено':
-   valid&&(source==='В работе'||source==='Запланировано')?(end<assessment?'Просрочено':source):'Нет данных';
+  const status=source==='Выполнено'?source:known.includes(source)?
+   (valid&&Number.isInteger(assessment)&&assessment>=1&&assessment<=2958465&&assessment!==60&&end<assessment?'Просрочено':source):'Нет данных';
   const overdue=valid&&end<assessment;
   const signal=!valid?'Сверить даты':source==='Выполнено'?'Дата финиша неизвестна':
-   source==='Задержка'?(overdue?`Отмечена задержка · +${assessment-end} дн.`:'Отмечена задержка'):
+   source==='Задержка'?(overdue?`Отмечена задержка · Просрочено +${assessment-end} дн.`:'Отмечена задержка'):
    status==='Просрочено'?`Просрочено +${assessment-end} дн.`:'';
   return {x,start,end,count,source,status,signal,no:i+1};
  });
@@ -1684,13 +1684,13 @@ function ganttWorkbook(records,windowStart,assessment){
  const count=(criteria,cache)=>[records.length?`COUNTIFS(${range('P')},1,${criteria})`:'',cache];
  function metric(write,col,formula,cache){write(col,cache,'number',formula,cache)}
  const counted=rows.filter(x=>x.count);
- for(let i=0;i<7;i++){
+ for(let i=0;i<8;i++){
   const r=6+i;row=d(r);
-  const label=ganttStates[i]?.[0];
+  const label=i===5?'Задержка':ganttStates[i]?.[0];
   if(label){
-   row('1:2',label,'state'+i);
+   row('1:2',label,'state'+(i===5?3:i));
    metric(row,3,...count(`${range('J')},A${r}`,counted.filter(x=>x.status===label).length));
-  }else if(i===5){
+  }else if(i===6){
    row('1:2','Всего работ','section');
    metric(row,3,records.length?`SUM(${range('P')})`:'',counted.length);
   }else{
@@ -1719,9 +1719,9 @@ function ganttWorkbook(records,windowStart,assessment){
   row(4,start,'inputDate');row(5,end,'inputDate');row(6,null,'inputDate');row(7,null,'inputDate');
   row(8,source,'inputText');row(9,null,'inputPct');
   const ordinary=`OR(H${r}="В работе",H${r}="Запланировано")`;
-  row(10,null,'status',`IF(H${r}="Выполнено","Выполнено",IF(OR(H${r}="Задержка",AND(${ordinary},${overdue})),"Просрочено",IF(AND(${ordinary},${planOk}),H${r},"Нет данных")))`,status);
+  row(10,null,'status',`IF(H${r}="Выполнено","Выполнено",IF(AND(OR(H${r}="Задержка",${ordinary}),${overdue}),"Просрочено",IF(OR(H${r}="Задержка",${ordinary}),H${r},"Нет данных")))`,status);
   const lateDays=`${assessmentRef}-E${r}`;
-  row(11,null,'text',`IF(NOT(AND(${planOk},${factOk})),"Сверить даты",IF(J${r}="Выполнено",IF(G${r}="","Дата финиша неизвестна",IF(Q${r}>0,"С опозданием +"&Q${r}&" дн.","Выполнено в срок")),IF(H${r}="Задержка","Отмечена задержка"&IF(${overdue}," · +"&(${lateDays})&" дн.",""),IF(J${r}="Просрочено","Просрочено +"&(${lateDays})&" дн.",IF(${dateOk(assessmentRef)},"","Сверить дату оценки")))))`,signal);
+  row(11,null,'text',`IF(NOT(AND(${planOk},${factOk})),"Сверить даты",IF(J${r}="Выполнено",IF(G${r}="","Дата финиша неизвестна",IF(Q${r}>0,"С опозданием +"&Q${r}&" дн.","Выполнено в срок")),IF(H${r}="Задержка","Отмечена задержка"&IF(${overdue}," · Просрочено +"&(${lateDays})&" дн.",""),IF(J${r}="Просрочено","Просрочено +"&(${lateDays})&" дн.",IF(${dateOk(assessmentRef)},"","Сверить дату оценки")))))`,signal);
   row(12,x.notes);row(13,x.kind);row(14,x.parentTitle);row(15,x.objectLabel);row(16,count);
   row(17,null,'number',`IF(AND(J${r}="Выполнено",${planOk},${factOk},ISNUMBER(G${r})),MAX(0,G${r}-E${r}),0)`,0);
   const p=ganttProgress.map(formulaText);
@@ -1786,14 +1786,14 @@ function ganttWorkbook(records,windowStart,assessment){
  let dataConditions='',dataValidation='';
  const validate=(type,ref,formulas,message)=>`<dataValidation type="${type}" allowBlank="1" showErrorMessage="1" errorTitle="Проверьте ввод" error="${shtXmlEsc(message)}" sqref="${ref}">${formulas.map((f,i)=>`<formula${i+1}>${shtXmlEsc(f)}</formula${i+1}>`).join('')}</dataValidation>`;
  if(records.length){
-  const stateRules=ref=>ganttStates.map(([name],i)=>[`${ref}="${name}"`,i]);
+  const stateRules=ref=>ganttStates.map(([name],i)=>[i===3?`OR(${ref}="${name}",${ref}="Задержка")`:`${ref}="${name}"`,i]);
   graphConditions+=graphCf(`C8:C${graphEnd}`,stateRules('$Y8'));
   graphConditions+=graphCf(`D8:D${graphEnd}`,[['ISNUMBER(SEARCH("сверить",$D8))',3]]);
   graphConditions+=graphCf(`F8:F${graphEnd}`,[['OR(ISNUMBER(SEARCH("+",$F8)),$C8="Просрочено",$F8="Сверить даты",$F8="Сверить дату оценки")',3]]);
   graphConditions+=`<conditionalFormatting sqref="E8:E${graphEnd}"><cfRule type="dataBar" priority="100"><dataBar minLength="0" maxLength="100" showValue="0"><cfvo type="num" val="0"/><cfvo type="num" val="1"/><color rgb="FF4C8C85"/></dataBar></cfRule></conditionalFormatting>`;
   const span=`ISNUMBER(K$7),${dateOk('$H8')},${dateOk('$I8')},K$7>=$H8,K$7<=$I8`;
   graphConditions+=graphCf(`K8:X${graphEnd}`,[
-   ...ganttStates.flatMap(([name],i)=>[[`AND($J8="ФАКТ",$Y8="${name}",${span})`,5+i],[`AND($J8="ФАКТ",$Y8="${name}",K8="◆")`,10+i]]),
+   ...ganttStates.flatMap(([name],i)=>{const match=i===3?`OR($Y8="${name}",$Y8="Задержка")`:`$Y8="${name}"`;return [[`AND($J8="ФАКТ",${match},${span})`,5+i],[`AND($J8="ФАКТ",${match},K8="◆")`,10+i]]}),
    [`AND($J8="ПЛАН",${span})`,15],
    ['AND($J8<>"",ISNUMBER(K$7),IFERROR(WEEKDAY(K$7,2)>5,FALSE))',16]
   ]);
