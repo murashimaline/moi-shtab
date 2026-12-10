@@ -119,18 +119,18 @@ assert val(grid, 'C10') == 'Просрочено' and val(grid, 'F10') == 'Пр�
 assert val(grid, 'C20') == 'Нет данных'
 assert inline(totals, 'L18') == 'Проверить крепления'
 assert inline(totals, 'N18') == 'Фундамент' and inline(totals, 'O18') == 'Тестовый объект'
-assert [val(totals, f'C{i}') for i in range(6, 13)] == ['1', '1', '1', '3', '1', '7', '0']
+assert [val(totals, f'C{i}') for i in range(6, 14)] == ['1', '1', '1', '2', '1', '1', '7', '0']
 assert val(totals, 'I10') == '7'
 assert len(set(val(grid, f'A{r}') for r in range(8, 24, 2))) == 8
 
 empty, empty_summary = schedule_parts('vg01-empty.xlsx')
 assert empty_summary.find('s:autoFilter', ns) is None
-assert val(cells(empty_summary), 'C11') == '0'
+assert val(cells(empty_summary), 'C12') == '0'
 assert not any('Сводка' in f.text for f in empty.findall('.//s:f', ns))
 single, single_summary = schedule_parts('vg01-mobile.xlsx')
 assert val(cells(single), 'H8') == val(cells(single), 'I8')
 assert val(cells(single), 'J8') == 'ПЛАН' and val(cells(single), 'J9') == 'ФАКТ'
-assert val(cells(single_summary), 'C11') == '1'
+assert val(cells(single_summary), 'C12') == '1'
 
 for name in ('d01-expenses.xlsx', 'd01-missing-expenses.xlsx', 'd01-advance-missing.xlsx'):
     sheet = read_xlsx(name)['xl/worksheets/sheet1.xml']
@@ -146,3 +146,19 @@ assert 'Выдача' in [c.text for c in warehouse_rows[3].findall('ss:Cell/ss:
 timesheet = ET.parse(root / 'd01-timesheet.xls')
 assert '6000' in [d.text for d in timesheet.findall('.//ss:Data', ss)]
 print('VG01: workbook structure, formulas, empty and single-day exports, expenses, warehouse and timesheet: PASS')
+
+# K01: validate the original downloaded workbooks and preserve all-object scope.
+for width in [1440, 390, 320]:
+    for date, expected in [('2026-11-25', 'Задержка'), ('2026-12-05', 'Задержка'), ('2026-12-06', 'Просрочено')]:
+        graph, summary = schedule_parts(f'k01-{width}-{date}.xlsx')
+        grid = cells(summary)
+        assert val(grid, 'J17') == expected and val(grid, 'J18') == expected
+        assert inline(grid, 'H17') == 'Задержка'
+        assert val(grid, 'C12') == '2'
+        assert val(grid, 'C11') == ('2' if expected == 'Задержка' else '0')
+        for ref in ['F17', 'G17', 'I17']:
+            assert grid[ref].find('s:v', ns) is None
+        assert 'AND(OR(H17="Задержка"' in formula(grid, 'J17')
+        assert ('Просрочено +1 дн.' in val(grid, 'K17')) == (date == '2026-12-06')
+ET.fromstring((root / 'k01-timesheet.xls').read_text(encoding='utf-8'))
+print('K01: 9 original XLSX downloads, JSON and Excel XML, status boundaries and scope PASS')

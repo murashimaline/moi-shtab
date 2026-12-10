@@ -103,6 +103,22 @@ let server,browser;
  await download('warehouse','exportWarehouseExcel','d01-warehouse.xls');
  await download('timesheet','exportTimesheetExcel','d01-timesheet.xls');
  assert.deepEqual(await snapshot(),before);
+ // K01: same assessment date, selected object on screen, all objects in export.
+ for(const width of [1440,390,320])for(const [date,want]of [['2026-11-25','Задержка'],['2026-12-05','Задержка'],['2026-12-06','Просрочено']]){
+  const ctx=await browser.newContext({acceptDownloads:true,viewport:{width,height:1000}});
+  const fixture={...data,objects:[...data.objects,{id:'k01-other',name:'K01 other'}],schedule:[{id:'k01',objectId:'site',title:'K01 future delay',start:'2026-11-01',end:'2026-12-05',status:'Задержка'},{id:'k01-b',objectId:'k01-other',title:'K01 other scope',start:'2026-11-01',end:'2026-12-05',status:'Задержка'}]};
+  await seed(ctx,fixture);const target=await ctx.newPage();target.on('pageerror',e=>errors.push(e.message));await target.clock.setFixedTime(new Date(date+'T12:00:00Z'));await target.goto(origin);await target.evaluate(()=>{setActiveObject('site');showPage('schedule')});
+  const original=await snapshot(target);assert.equal(await target.locator('.sg-status').first().textContent(),want);assert.equal(await target.getByRole('button',{name:'K01 other scope',exact:true}).count(),0);
+  const xml=await target.evaluate(()=>ganttWorkbook(scheduleFlatRows(),ganttDate(today()),ganttDate(today())).sheet2);
+  const cached=await target.evaluate(xml=>{const doc=new DOMParser().parseFromString(xml,'application/xml');return doc.querySelector('c[r="J17"] v').textContent},xml);assert.equal(cached,want);
+  const name='k01-'+width+'-'+date;const waiting=target.waitForEvent('download');await target.locator('#exportScheduleExcel').click();await(await waiting).saveAs(path.join(out,name+'.xlsx'));await target.screenshot({path:path.join(out,name+'.png'),fullPage:true});
+  if(width===1440&&date==='2026-11-25'){
+   await target.evaluate(()=>document.getElementById('backupDetails').hidden=false);const json=target.waitForEvent('download');await target.locator('#exportBtn').click();await(await json).saveAs(path.join(out,'k01.json'));
+   assert.equal(fs.readFileSync(path.join(out,'k01.json'),'utf8'),original[0]);
+   await target.evaluate(()=>showPage('timesheet'));const xmlFile=target.waitForEvent('download');await target.locator('#exportTimesheetExcel').click();await(await xmlFile).saveAs(path.join(out,'k01-timesheet.xls'));
+  }
+  assert.deepEqual(await snapshot(target),original);await ctx.close();console.log('K01 '+width+' '+date+' '+want+' UI/XLSX, scope and source unchanged PASS');
+ }
  assert.deepEqual(errors,[]);
  assert.deepEqual(dialogs,[]);
  console.log('VG01: desktop XLSX and five export regressions, storage unchanged: PASS');
