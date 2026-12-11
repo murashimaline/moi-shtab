@@ -62,6 +62,9 @@ jobs:
       - run: node tests/browser-schedule-physical.cjs
         env:
           BROWSER_CHANNEL: ${{ matrix.channel }}
+      - run: node tests/browser-schedule-card.cjs
+        env:
+          BROWSER_CHANNEL: ${{ matrix.channel }}
       - run: node tests/browser-schedule-screen.cjs
         env:
           BROWSER_CHANNEL: ${{ matrix.channel }}
