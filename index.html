@@ -1079,9 +1079,9 @@ function schedulePhysicalRows(data,rows,quantity=ProrabkaStorage.quantityJournal
      const work=matches[0];
      try{
       quantity.resolve(data,work);
+      value.workId=work.id;value.plan=work.planQuantity===null?'Нет данных':work.planQuantity+' '+work.planUnit;
       if(!aggregates.has(work.id))aggregates.set(work.id,quantity.summary(data,work.id));
       const summary=aggregates.get(work.id);
-      value.workId=work.id;value.plan=work.planQuantity===null?'Нет данных':work.planQuantity+' '+work.planUnit;
       if(summary.totals.length===1&&(!work.planUnit||summary.totals[0][0]===work.planUnit))value.fact=summary.totals[0][1]+' '+summary.totals[0][0];
       value.progress=summary.progress;value.reason=summary.reason||'Только зафиксированный объём количественного журнала; черновики не учитываются.';
      }catch(e){value.reason='Расчёт недоступен: '+e.message;}
