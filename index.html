@@ -143,7 +143,7 @@ footer{color:#edf8ff}
 .sg-status{font-size:12px;font-weight:650;line-height:1.5;overflow-wrap:anywhere}
 .sg-status:before{content:"●";font-size:10px;margin-right:6px}
 .sg-working{color:#2366a7}.sg-done{color:#267149}.sg-late{color:#a92e32}.sg-delayed{color:#a92e32}.sg-planned{color:#866000}.sg-unknown{color:#5e6b7d}
-.sg-progress{font-size:12px;font-weight:600}
+.sg-progress{font-size:12px;font-weight:600}.sg-progress small{display:block;font-size:11px;font-weight:400;margin-top:4px;overflow-wrap:anywhere}
 .sg-deviation{font-size:12px;color:var(--muted);line-height:1.5}
 .sg-alert,.sg-warning{color:#a92e32}.sg-warning{display:block;font-weight:650}
 .sg-calendar{overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain;min-width:0}
@@ -373,7 +373,7 @@ nav .nav-dropdown-panel button.active{background:#0b71ba;color:#fff}
 <section class="page" id="page-report">
 <div class="panel"><h2>Отчёт за день</h2><div class="fields"><label>Дата отчёта<input id="reportDate" type="date"/></label><label>Объект (необязательно)<select class="object-select" id="reportObject"><option value="">Все объекты</option></select></label></div><div class="actions"><button class="btn" id="makeReport">Сформировать отчёт</button><button class="btn" id="pdfReport">Сформировать PDF</button><button class="btn secondary" id="copyReport">Копировать текст</button></div></div><div class="panel"><h3>Готовый текст</h3><div class="report" id="reportText">Выберите дату и сформируйте отчёт.</div></div><div class="panel"><h3>Фотоотчёт за выбранную дату</h3><div class="grid" id="reportPhotos"></div></div></section>
 <section class="page" id="page-schedule"><div class="object-context"><span>График работ объекта: <strong class="active-object-label">Объект не выбран</strong></span><button class="btn secondary small" data-goto="objects" type="button">Сменить объект</button></div>
-<div class="panel"><div class="gantt-heading"><div><h2>График работ · план и факт</h2><p class="muted-small">Плановые сроки и введённые статусы. Источник фактических дат и готовности не определён.</p></div><button class="btn" id="exportScheduleExcel" type="button">Скачать график Excel (.xlsx)</button></div>
+<div class="panel"><div class="gantt-heading"><div><h2>График работ · план и факт</h2><p class="muted-small">Плановые сроки и введённые статусы. Физическая готовность — по зафиксированному количеству. Даты факта из объёмов не вычисляются.</p></div><button class="btn" id="exportScheduleExcel" type="button">Скачать график Excel (.xlsx)</button></div>
 <div class="schedule-summary" id="scheduleSummary"></div>
 <p class="sg-count-rule">Единица подсчёта — стадия или этап без стадий. Родительский этап показан для контекста. Сводка по всем работам выбранного объекта.</p>
 <div class="sg-filter"><label>Поиск по работам<input id="scheduleSearch" type="search" placeholder="Название работы или этапа"/></label><label>Статус<select id="scheduleStatus"><option value="">Все статусы</option><option value="planned">Запланировано</option><option value="working">В работе</option><option value="done">Выполнено</option><option value="delayed">Задержка</option><option value="late">Просрочено</option><option value="unknown">Нет данных</option></select></label><label>Сортировка<select id="scheduleSort"><option value="start">По началу плана</option><option value="title">По названию</option></select></label></div>
@@ -1045,6 +1045,53 @@ function scheduleScreenRows(records,objectId,assessment){
  });
  return rows;
 }
+// Read-only projection. Quantity validation/arithmetic and stored identities stay in F01.
+function schedulePhysicalRows(data,rows,quantity=ProrabkaStorage.quantityJournal){
+ const result=new Map(),works=new Map(),aggregates=new Map(),parentsById=new Map(),objects=new Map(),stageIds=new Map();let error='';
+ for(const object of data.objects||[])objects.set(object.id,(objects.get(object.id)||0)+1);
+ for(const parent of data.schedule||[]){
+  const key=JSON.stringify([parent.objectId,parent.id]);parentsById.set(key,(parentsById.get(key)||0)+1);
+  const ids=new Map();for(const stage of parent.substeps||[])ids.set(stage.id,(ids.get(stage.id)||0)+1);stageIds.set(parent,ids);
+ }
+ try{
+  quantity.validate(data);
+  for(const work of data.quantityWorks||[]){
+   if(work.targetKind==='independent')continue;
+   const key=JSON.stringify([work.objectId,work.targetKind,work.scheduleId,work.stageId]);
+   const matches=works.get(key)||[];matches.push(work);works.set(key,matches);
+  }
+ }catch(e){error='Количественные данные не прошли проверку: '+e.message;}
+ for(const row of rows){
+  const value={plan:'Нет данных',fact:'Нет данных',progress:'Нет данных',reason:'Нет связи с количественной работой.',workId:null};
+  if(row.context){value.progress='Нет сводной готовности';value.reason='Процент этапа со стадиями не суммируется. Готовность показана только у связанных листовых стадий.';}
+  else if(error)value.reason=error;
+  else{
+   const parent=row.parent||row.source,kind=row.parent?'stage':'schedule';
+   const parentCount=parentsById.get(JSON.stringify([row.objectId,parent.id]));
+   const stageId=row.parent?row.source.id:undefined;
+   const reliable=quantity.reliableStageId(parent.id)&&parentCount===1&&objects.get(row.objectId)===1
+    &&(!row.parent||(quantity.reliableStageId(stageId)&&stageIds.get(parent)?.get(stageId)===1));
+   if(!reliable)value.reason='Нет однозначного постоянного ID работы или стадии в этом объекте.';
+   else{
+    const matches=works.get(JSON.stringify([row.objectId,kind,parent.id,stageId]))||[];
+    if(matches.length>1)value.reason='Неоднозначная связь с количественной работой.';
+    else if(matches.length===1){
+     const work=matches[0];
+     try{
+      quantity.resolve(data,work);
+      if(!aggregates.has(work.id))aggregates.set(work.id,quantity.summary(data,work.id));
+      const summary=aggregates.get(work.id);
+      value.workId=work.id;value.plan=work.planQuantity===null?'Нет данных':work.planQuantity+' '+work.planUnit;
+      if(summary.totals.length===1&&(!work.planUnit||summary.totals[0][0]===work.planUnit))value.fact=summary.totals[0][1]+' '+summary.totals[0][0];
+      value.progress=summary.progress;value.reason=summary.reason||'Только зафиксированный объём количественного журнала; черновики не учитываются.';
+     }catch(e){value.reason='Расчёт недоступен: '+e.message;}
+    }
+   }
+  }
+  result.set(row.key,value);
+ }
+ return result;
+}
 function scheduleScreenFilter(rows,search,status,sort){
  const query=search.trim().toLocaleLowerCase('ru');
  const parents=new Map(rows.filter(row=>row.context).map(row=>[row.source,row]));
@@ -1090,6 +1137,7 @@ function renderSchedule(){
 function renderScheduleTimeline(assessment=today()){
  const wrap=document.getElementById('scheduleTimeline');
  const records=scheduleScreenRows(db.schedule||[],activeObjectId,assessment);
+ const physical=schedulePhysicalRows(db,records);
  const leaves=records.filter(row=>!row.context);
  const totals={planned:0,working:0,done:0,delayed:0,late:0,unknown:0};
  leaves.forEach(row=>totals[row.state.key]++);
@@ -1119,12 +1167,14 @@ function renderScheduleTimeline(assessment=today()){
  }
  const html=filtered.rows.map(row=>{
   const source=row.source,state=row.state;
+  const measure=physical.get(row.key);
+  const progress=esc(measure.progress)+(measure.workId?'<small>План: '+esc(measure.plan)+'</small><small>Зафиксировано: '+esc(measure.fact)+'</small>':'');
   const meta=row.context?'Этап · контекст':row.parent?'Стадия · '+row.parentTitle:'Этап';
-  return '<article class="sg-row'+(row.context?' sg-parent':'')+'"><div class="sg-work"><button type="button" class="sg-work-button" data-schedule-key="'+esc(row.key)+'">'+esc(source.title||'Без названия')+'</button><small>'+esc(meta)+' · '+esc(source.assignee||'Ответственный не указан')+'</small></div><div class="sg-state"><span class="sg-status sg-'+state.key+'">'+esc(state.title)+'</span></div><div class="sg-progress">Нет данных</div><div class="sg-deviation'+(['late','delayed'].includes(state.key)?' sg-alert':'')+'">'+esc(state.detail)+(state.warning?'<span class="sg-warning">'+esc(state.warning)+'</span>':'')+'</div>'+lanes(row)+'</article>';
+  return '<article class="sg-row'+(row.context?' sg-parent':'')+'"><div class="sg-work"><button type="button" class="sg-work-button" data-schedule-key="'+esc(row.key)+'">'+esc(source.title||'Без названия')+'</button><small>'+esc(meta)+' · '+esc(source.assignee||'Ответственный не указан')+'</small></div><div class="sg-state"><span class="sg-status sg-'+state.key+'">'+esc(state.title)+'</span></div><div class="sg-progress" aria-label="'+esc('Физическая готовность: '+measure.progress+'. '+measure.reason)+'" title="'+esc(measure.reason)+'">'+progress+'</div><div class="sg-deviation'+(['late','delayed'].includes(state.key)?' sg-alert':'')+'">'+esc(state.detail)+(state.warning?'<span class="sg-warning">'+esc(state.warning)+'</span>':'')+'</div>'+lanes(row)+'</article>';
  }).join('');
  const empty=leaves.length?'По выбранным условиям работ нет.':'В графике пока нет работ. Добавьте этап в форме планирования ниже.';
  wrap.style.setProperty('--sg-days',count);
- wrap.innerHTML='<div class="sg-head"><span>Вид работ / ответственный</span><span>Статус</span><span>Готовность</span><span>Отклонение</span><div class="sg-calendar" tabindex="0" aria-label="Календарная ось"><div class="sg-axis">'+header+'</div></div></div>'+(html||'<p class="empty">'+empty+'</p>');
+ wrap.innerHTML='<div class="sg-head"><span>Вид работ / ответственный</span><span>Статус</span><span>Физическая готовность</span><span>Отклонение</span><div class="sg-calendar" tabindex="0" aria-label="Календарная ось"><div class="sg-axis">'+header+'</div></div></div>'+(html||'<p class="empty">'+empty+'</p>');
  const calendars=wrap.querySelectorAll('.sg-calendar');
  if(calendars[0]?.clientWidth)scheduleHorizontalPosition=Math.min(scheduleHorizontalPosition,calendars[0].scrollWidth-calendars[0].clientWidth);
  calendars.forEach(calendar=>{calendar.scrollLeft=scheduleHorizontalPosition});
@@ -1136,17 +1186,18 @@ function renderScheduleTimeline(assessment=today()){
  }
 }
 function renderScheduleWorkDetails(row){
- const source=row.source,state=row.state;
+ const source=row.source,state=row.state,measure=schedulePhysicalRows(db,[row]).get(row.key);
  document.getElementById('scheduleWorkTitle').textContent=source.title||'Без названия';
  const fields=[
   ['Объект',objName(row.objectId)],['Родитель',row.parentTitle||'Нет родительского этапа'],
   ['Ответственный',source.assignee||'Не указан'],['Исходный статус',source.status||'Нет данных'],
   ['Текущий статус',state.title],['План с',source.start||'Нет данных'],['План по',source.end||'Нет данных'],
-  ['Факт с','Нет данных'],['Факт по','Нет данных'],['Готовность','Нет данных'],
+  ['Факт с','Нет данных'],['Факт по','Нет данных'],['Рабочий план объёма',measure.plan],['Зафиксированный объём',measure.fact],['Физическая готовность',measure.progress],['Основание',measure.reason],['Количественная работа',measure.workId||'Нет однозначной связи'],
   ['Отклонение',state.detail||'Просрочка по плановому концу не выявлена'],
   ['Проверка дат',state.warning||'Плановый интервал корректен'],['Примечание',source.notes||'Не указано']
  ];
- document.getElementById('scheduleWorkBody').innerHTML='<dl>'+fields.map(([label,value])=>'<dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd>').join('')+'</dl><p>Источник фактических дат и физической готовности не определён. Текущий статус отражает введённое состояние работы и плановый конечный срок.</p>';
+ if(Object.hasOwn(source,'progress'))fields.push(['Историческое поле готовности (исходное значение)',typeof source.progress==='string'?source.progress:JSON.stringify(source.progress)]);
+ document.getElementById('scheduleWorkBody').innerHTML='<dl>'+fields.map(([label,value])=>'<dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd>').join('')+'</dl><p>Физическая готовность вычисляется только по зафиксированному количеству. Даты факта из дня или периода записи не выводятся. Историческое поле готовности не интерпретируется как процент и не используется в расчёте. Текущий статус отражает введённое состояние и плановый конечный срок, а не процент выполнения.</p>';
 }
 function openScheduleWorkDetails(key,opener){
  const row=scheduleScreenModel.get(key);
