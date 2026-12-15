@@ -116,7 +116,7 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
   assert.equal(await page.locator('.sg-row').count(),7);
   assert.equal(await page.locator('.sg-fact').count(),7);
   assert.equal(await page.locator('.sg-fact .sg-plan-bar, .sg-fact .gantt-bar, .sg-progress .meter, .sg-progress progress').count(),0);
-  assert.deepEqual(await page.locator('.sg-progress').allTextContents(),Array(7).fill('Нет данных'));
+  assert.deepEqual(await page.locator('.sg-row:not(.sg-parent) .sg-progress').allTextContents(),Array(6).fill('Нет данных'));assert.equal(await page.locator('.sg-parent .sg-progress').textContent(),'Нет сводной готовности');
   assert.equal(await row(page,'Одинаковое название').count(),2);
   assert.match(await page.locator('#scheduleSummary').innerText(),/6 работ/);
   assert.match(await page.locator('#scheduleSummary').innerText(),/Из выполненных с опозданием · Нет данных/);
@@ -190,7 +190,7 @@ function pass(label){passed++;console.log('VG02 '+label+' PASS')}
   assert.equal(await page.locator('.sg-calendar').first().evaluate(el=>el.scrollLeft),scroll);
   if(width<=390)await name.tap();else await name.click();
   assert.equal(await page.locator('#scheduleWorkDialog').isVisible(),true);
-  assert.match(await page.locator('#scheduleWorkBody').innerText(),/Источник фактических дат/);
+  assert.match(await page.locator('#scheduleWorkBody').innerText(),/Даты факта из дня или периода записи не выводятся/);
   assert.match(await page.locator('#scheduleWorkBody').innerText(),/Отмечена задержка/);
   await page.locator('#scheduleWorkClose').click();
   assert.equal(await page.locator('.sg-calendar').first().evaluate(el=>el.scrollLeft),scroll);
