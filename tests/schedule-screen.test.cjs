@@ -4,7 +4,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
 const context=vm.createContext({today:()=> '2026-11-30'});
-vm.runInContext(html.slice(html.indexOf('function scheduleScreenDate('),html.indexOf('function scheduleFlatRows()')),context);
+vm.runInContext(html.slice(html.indexOf('function scheduleScreenDate('),html.indexOf('function scheduleFlatRows(')),context);
 const state=(status,start='2026-11-24',end='2026-11-30',date='2026-11-30')=>context.scheduleGetState({status,start,end},date);
 
 test('VG02 work due today stays working and becomes overdue on the next calendar day',()=>{

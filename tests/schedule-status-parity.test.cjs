@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),c=vm.createContext({today:()=> '2026-11-25',TextEncoder,Blob});
-vm.runInContext(html.slice(html.indexOf('function scheduleScreenDate('),html.indexOf('function scheduleFlatRows()')),c);
-vm.runInContext(html.slice(html.indexOf('const shtXmlEsc'),html.indexOf('function exportScheduleXlsx()')),c);
+vm.runInContext(html.slice(html.indexOf('function scheduleScreenDate('),html.indexOf('function scheduleFlatRows(')),c);
+vm.runInContext(html.slice(html.indexOf('const shtXmlEsc'),html.indexOf('function exportScheduleXlsx(')),c);
 const unescape=s=>s.replaceAll('&quot;','"').replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&gt;','>');
 const cell=(xml,ref)=>xml.match(new RegExp('<c r="'+ref+'"[^>]*?(?:/>|>[\\s\\S]*?</c>)'))?.[0]||'';
 for(const [date,start,end,status,want]of [
