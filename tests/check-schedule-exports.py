@@ -63,7 +63,7 @@ def formula(grid, address):
 def schedule_parts(name):
     book = read_xlsx(name, schedule=True)
     meta = book['xl/workbook.xml']
-    assert [s.attrib['name'] for s in meta.findall('s:sheets/s:sheet', ns)] == ['График', 'Сводка']
+    assert [s.attrib['name'] for s in meta.findall('s:sheets/s:sheet', ns)] == ['График', 'Сводка', 'Физическая готовность']
     assert meta.find('s:calcPr', ns).attrib['fullCalcOnLoad'] == '1'
     graph, summary = (book[f'xl/worksheets/sheet{i}.xml'] for i in (1, 2))
     assert graph.find('s:pageSetup', ns).attrib == {
@@ -162,3 +162,40 @@ for width in [1440, 390, 320]:
         assert ('Просрочено +1 дн.' in val(grid, 'K17')) == (date == '2026-12-06')
 ET.fromstring((root / 'k01-timesheet.xls').read_text(encoding='utf-8'))
 print('K01: 9 original XLSX downloads, JSON and Excel XML, status boundaries and scope PASS')
+
+for width in [1440, 390, 320]:
+    import json
+    selected = []
+    for scope in ['a', 'b', 'all']:
+        stem = f'f03-{width}-{scope}'
+        graph, summary = schedule_parts(stem+'.xlsx')
+        book = read_xlsx(stem+'.xlsx', schedule=True)
+        physical = book['xl/worksheets/sheet3.xml']
+        grid = cells(physical)
+        assert not physical.findall('.//s:f', ns)
+        assert all(c.get('t') == 'inlineStr' for c in grid.values() if len(c))
+        assert ('Все объекты' if scope == 'all' else 'Объект '+('А' if scope == 'a' else 'Б')) in inline(grid, 'A1')
+        n = {'a':3,'b':1,'all':4}[scope]
+        assert physical.find('s:autoFilter', ns).get('ref') == f'A4:H{4+n}'
+        assert val(cells(summary),'C12') == str(n)
+        assert len(physical.findall('s:sheetData/s:row',ns)) == n+4
+        records = [[inline(grid, col+str(i)) for col in 'ABCDEFGH'] for i in range(5,5+n)]
+        if scope == 'all':
+            assert sorted(records,key=str) == sorted(selected,key=str)
+        else:
+            selected.extend(records)
+            shown = json.loads((root/(stem+'.json')).read_text(encoding='utf-8'))
+            assert len(shown)==n
+            for record, ui in zip(records,shown):
+                assert record[5] == ui.splitlines()[0]
+                if record[7]:
+                    assert record[3] in ui and record[4] in ui
+            assert all(r[0] == ('Объект А' if scope=='a' else 'Объект Б') for r in records)
+            assert all(inline(cells(summary),'O'+str(i)) == records[0][0] for i in range(17,17+n+(scope=='a')))
+        if scope=='a':
+            assert [r[5] for r in records]==['30%','100/3 % (точная доля)','Нет данных']
+            assert records[2][2]=='@legacy & <test>' and 'ID' in records[2][6]
+            assert inline(cells(summary),'L17')=='=1+1'
+        if scope=='b':
+            assert records[0][5]=='130%'
+print('F03: 9 downloads, UI parity, scopes, formulas, text safety PASS')
